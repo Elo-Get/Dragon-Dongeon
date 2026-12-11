@@ -1,14 +1,24 @@
 // Rendu Canvas 2D (vue de dessus, cases de 32 px), interpolation des états et envoi des intentions.
 // Le client n'est qu'un terminal : il envoie direction, visée, attaque, sort, amélioration, équipement ; le serveur décide.
-import { $, h, CLASS_COLOR, item, itemLabel, toast, SLOTS, skillValue, canUpgrade, pointsAvailable, skillDetails, itemImg, resolveSkill, TIER_NAME, gateInfo } from './api.js';
+import { $, h, CLASS_COLOR, item, itemLabel, toast, SLOTS, skillValue, canUpgrade, pointsAvailable, skillDetails, itemImg, resolveSkill, TIER_NAME, gateInfo, SLOT_NAME, modsList, modText } from './api.js';
 import { loadBinds, actionMap, shortLabel, renderKeybindEditor, gameChatEnabled, setGameChat } from './keybinds.js';
-import { drawHero, drawEnemy, drawBoss, drawShadowAlly, DEFAULT_SKIN } from './sprites.js';
+import { drawHero, drawBoss, drawShadowAlly, DEFAULT_SKIN } from './sprites.js';
+import { drawMonster, drawBossSprite, ELITE_COLOR, shade } from './bestiary.js';
 import { Vfx } from './vfx.js';
 
 const TILE = 32;
 const RES = 2; // résolution interne doublée : sprites et effets plus nets
 const INTERP_DELAY = 100; // ms de retard d'affichage pour interpoler entre deux états (20 Hz)
 const ATTACK_FX = new Set(['slash', 'cast', 'claw', 'dash']);
+// rayon « normal » de chaque famille de monstre : sert à agrandir les grandes espèces
+const FAMILY_BASE = { hound: 0.4, skeleton: 0.38, priest: 0.38, imp: 0.32, slime: 0.36, mushroom: 0.36, bat: 0.28, golem: 0.7, spider: 0.36, wraith: 0.38, brute: 0.48, knight: 0.42, eye: 0.45, mimic: 0.45 };
+const CHEST_COLOR = { bois: ['#8a5a2b', '#5b3a1c', '#d9a334'], argent: ['#9aa3b5', '#5b6375', '#e6ecff'], or: ['#d9a334', '#8a5a10', '#fff2b0'], systeme: ['#1f3f6b', '#0b1a33', '#7cc4ff'], eclat: ['#5a0f24', '#2a0512', '#ff2e63'] };
+const FX_COLORS = { ice: ['#e6fbff', '#9fe7ff', '#5cc8ff'], void: ['#ff7aa2', '#b26bff', '#3d1a78'], holy: ['#fff2b0', '#ffd54f', '#c89bff'], fire: ['#ffd27a', '#ff8a3d', '#ff5a1f'] };
+const lerpHex = (a, b, k) => {
+  const pa = parseInt(a.slice(1), 16); const pb = parseInt(b.slice(1), 16);
+  const c = [16, 8, 0].map((sh) => Math.round(((pa >> sh) & 255) + ((((pb >> sh) & 255) - ((pa >> sh) & 255)) * k)));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+};
 
 export class Game {
   constructor({ canvas, socket, myId, data, info, me, onChat }) {
@@ -31,6 +41,14 @@ export class Game {
     this.skins = new Map(info.players.map((p) => [p.playerId, p.skin ?? DEFAULT_SKIN[p.cls]]));
     this.difficulty = info.difficulty ?? 'normal';
     this.path = info.path ?? (info.rank ? [info.rank] : []);
+    this.view = { scale: 1, ox: 0, oy: 0, dpr: 1, w: 0, h: 0 };
+    this.mouseCss = { x: 0, y: 0 };
+    this.cam = null;
+    this.minimap = $('#minimap');
+    this.mm = this.minimap.getContext('2d');
+    this.explored = null;
+    $('#path-choice').hidden = true;
+    $('#btn-path').onclick = () => this.openPathChoice();
     this.lastFrame = performance.now();
     this.reloadBinds();
     this.bindInput();
@@ -40,6 +58,7 @@ export class Game {
     $('#game-inventory').hidden = true;
     $('#game-menu').hidden = true;
     $('#game-score').hidden = true;
+    $('#path-choice').hidden = true;
     this.applyChatSetting();
     const diff = this.data.rules.gates?.difficulties?.[this.difficulty];
     this.banner('[SYSTÈME] Un donjon s\'est ouvert', `${info.players.length} chasseur(s) · difficulté ${diff?.name ?? this.difficulty}`, true);
@@ -61,9 +80,9 @@ export class Game {
     $('#game-chat').hidden = !gameChatEnabled();
   }
 
-  /** Le hub (boutique, forge…) est ouvert par-dessus la partie : le jeu ne lit plus le clavier. */
+  /** (Le hub n'est plus ouvert pendant la partie : la barre du haut est masquée en jeu.) */
   hubOpen() {
-    return document.body.classList.contains('hub-open');
+    return false;
   }
 
   // ---------------------------------------------------------------- entrées
@@ -73,7 +92,7 @@ export class Game {
     this.skillKey = null; // HUD reconstruit avec les nouvelles étiquettes
     const b = this.binds;
     const lbl = (a) => shortLabel(b, a) || '—';
-    $('#game-help').textContent = `${['up', 'left', 'down', 'right'].map(lbl).join('')} : se déplacer · ${lbl('attack')} : attaquer · ${['spell1', 'spell2', 'spell3', 'spell4'].map(lbl).join(' ')} : sorts · ${lbl('levelUp')} + sort : améliorer · ${lbl('potion')} / ${lbl('elixir')} : potion / élixir · ${lbl('inventory')} : équipement · Échap : menu`;
+    $('#game-help').textContent = `${['up', 'left', 'down', 'right'].map(lbl).join('')} : se déplacer · ${lbl('attack')} : attaquer · ${['spell1', 'spell2', 'spell3', 'spell4'].map(lbl).join(' ')} : sorts · ${lbl('levelUp')} + sort : améliorer · ${lbl('potion')} / ${lbl('elixir')} : potion / élixir · ${lbl('inventory')} : équipement · Tab : scores · Échap : menu`;
   }
 
   isHeld(action) {
@@ -109,13 +128,14 @@ export class Game {
         else if (e.key === 'Escape') chatInput.blur();
         return;
       }
-      if (this.hubOpen()) {
-        if (e.code === 'Escape') { e.preventDefault(); window.dispatchEvent(new CustomEvent('close-hub')); }
-        return;
-      }
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-      if (e.code === 'Escape') { e.preventDefault(); this.toggleMenu(); return; }
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        if (!$('#path-choice').hidden) { $('#path-choice').hidden = true; return; }
+        this.toggleMenu();
+        return;
+      }
       if (!$('#game-menu').hidden) return;
       if (e.repeat) { if (this.amap.has(e.code)) e.preventDefault(); return; }
       this.held.add(e.code);
@@ -128,10 +148,10 @@ export class Game {
     on(window, 'game-chat-changed', () => this.applyChatSetting());
     on(window, 'blur', () => this.held.clear());
     on(this.canvas, 'mousemove', (e) => {
-      if (!this.room) return;
       const r = this.canvas.getBoundingClientRect();
-      this.mouse.x = ((e.clientX - r.left) / r.width) * this.room.width;
-      this.mouse.y = ((e.clientY - r.top) / r.height) * this.room.height;
+      this.mouseCss.x = e.clientX - r.left;
+      this.mouseCss.y = e.clientY - r.top;
+      this.updateMouseWorld();
     });
     on(this.canvas, 'mousedown', (e) => {
       const code = `Mouse${e.button}`;
@@ -217,26 +237,47 @@ export class Game {
     const lo = this.loadout;
     el.innerHTML = '';
     el.append(h('div', { class: 'row', style: 'justify-content:space-between' },
-      h('h3', {}, 'Équipement'),
+      h('h3', {}, 'Équipement et singularité'),
       h('button', { class: 'link', onclick: () => this.toggleInventory(false) }, `Fermer (${shortLabel(this.binds, 'inventory')})`)));
     if (!lo) { el.append(h('p', { class: 'hint' }, 'Chargement…')); return; }
     const cur = (type) => (lo.equipment[type] ? item(lo.equipment[type]) : null);
-    el.append(h('div', { class: 'equip' }, ['weapon', 'armor'].map((type) => {
+    el.append(h('div', { class: 'equip three' }, ['weapon', 'armor', 'relic'].map((type) => {
       const it = cur(type);
       const pend = lo.pending[type] ? item(lo.pending[type]) : null;
       return h('div', { class: 'eslot' },
-        h('small', {}, type === 'weapon' ? 'Arme portée' : 'Armure portée'),
+        h('small', {}, `${SLOT_NAME[type]} portée`),
         it ? h('div', { class: `r-${it.rarity} with-img` }, itemImg(it, 32), it.name) : h('div', { class: 'hint' }, 'Vide'),
         it ? h('div', { class: 'hint' }, itemLabel(it)) : null,
         pend ? h('div', { class: 'pending' }, '⟳ Salle suivante : ', h('span', { class: `r-${pend.rarity}` }, pend.name)) : null);
     })));
+    if (lo.stats) {
+      el.append(h('div', { class: 'stats' },
+        h('span', {}, 'PV ', h('b', {}, Math.round(lo.stats.maxHp))), h('span', {}, 'Att. ', h('b', {}, Math.round(lo.stats.attack))),
+        h('span', {}, 'Déf. ', h('b', {}, Math.round(lo.stats.defense))), h('span', {}, 'Vitesse ', h('b', {}, lo.stats.speed))));
+    }
+    const mods = modsList(lo.mods);
+    el.append(h('div', { class: 'mods' }, mods.length ? mods.map((m) => h('span', { class: 'mod' }, m)) : h('span', { class: 'hint' }, 'Aucun bonus passif pour l\'instant.')));
+    // voies d'évolution et bénédictions de la partie
+    const cls = this.info.players.find((p) => p.playerId === this.myId)?.cls;
+    const def = this.data.classes[cls];
+    const paths = (lo.paths ?? []).map((id, t) => (id ? def.paths?.[t]?.find((o) => o.id === id) : null));
+    const chips = [];
+    paths.forEach((p, t) => {
+      if (p) chips.push(h('span', { class: 'mod path' }, `★ ${p.name}`));
+      else if (t < (lo.tier ?? 0)) chips.push(h('button', { class: 'primary small', onclick: () => this.openPathChoice(t) }, `★ Choisir la voie de l'${TIER_NAME[t + 1]}`));
+    });
+    for (const id of lo.blessings ?? []) {
+      const b = this.data.rules.blessings?.find((x) => x.id === id);
+      if (b) chips.push(h('span', { class: 'mod bless', title: modsList(b.mods).join(', ') }, `✚ ${b.name}`));
+    }
+    if (chips.length) el.append(h('div', { class: 'mods' }, chips));
     el.append(h('p', {}, `Potions de soin : ${meSnap?.it[0] ?? 0} · Élixirs de force : ${meSnap?.it[1] ?? 0}`));
-    // sac : équipements de la classe (inventaire + butin de la partie)
+    // sac : équipements de la classe et reliques (inventaire + butin de la partie)
     const counts = new Map();
     for (const id of lo.bag) counts.set(id, (counts.get(id) ?? 0) + 1);
     const ids = [...counts.keys()].sort((a, b) => item(b).value - item(a).value);
     const list = h('div', { class: 'stock' });
-    if (!ids.length) list.append(h('p', { class: 'hint' }, 'Aucun équipement de rechange. Terminez des salles pour gagner du butin !'));
+    if (!ids.length) list.append(h('p', { class: 'hint' }, 'Aucun équipement de rechange. Terminez des salles et ouvrez des coffres pour gagner du butin !'));
     for (const id of ids) {
       const it = item(id);
       const now = cur(it.type);
@@ -253,7 +294,28 @@ export class Game {
         h('button', { class: isPending ? '' : 'primary', onclick: () => { this.pending.equip = id; } }, isPending ? 'Annuler' : 'Équiper (salle suiv.)')));
     }
     el.append(h('h4', {}, 'Sac'), list,
-      h('p', { class: 'hint' }, 'L\'équipement choisi est porté dès le début de la salle suivante, puis sauvegardé sur votre personnage. Achats, ventes et fusions restent possibles en partie via le menu du haut (Marchand, Forge).'));
+      h('p', { class: 'hint' }, 'L\'équipement choisi est porté dès le début de la salle suivante, puis sauvegardé sur votre personnage. La boutique et la forge sont accessibles depuis le salon, avant la partie.'));
+  }
+
+  /** Choix d'une voie d'évolution (Éveil au niveau 8, Ascension au niveau 15) : définitif pour la partie. */
+  openPathChoice(t) {
+    const lo = this.loadout;
+    const cls = this.info.players.find((p) => p.playerId === this.myId)?.cls;
+    const def = this.data.classes[cls];
+    if (!lo || !def?.paths) return;
+    const tier = t ?? (lo.paths ?? []).findIndex((id, i) => !id && i < (lo.tier ?? 0));
+    if (tier < 0 || tier >= (lo.tier ?? 0) || lo.paths?.[tier]) { toast('Aucune voie à choisir pour l\'instant (niveaux 8 et 15)'); return; }
+    const el = $('#path-choice');
+    el.innerHTML = '';
+    el.append(
+      h('div', { class: 'sys-title' }, `[SYSTÈME] ${TIER_NAME[tier + 1]} — choisissez votre voie`),
+      h('p', { class: 'hint' }, 'Votre singularité : la voie renforce durablement votre personnage (elle reste modifiable dans le hub, contre de l\'or).'),
+      h('div', { class: 'path-options' }, def.paths[tier].map((o) => h('button', {
+        class: 'path-opt',
+        onclick: () => { this.pending.path = { t: tier, id: o.id }; el.hidden = true; },
+      }, h('b', {}, o.name), h('span', {}, o.desc), h('em', {}, modsList(o.mods).join(' · '))))),
+      h('button', { class: 'link', onclick: () => { el.hidden = true; } }, 'Plus tard (bouton ★ en bas de l\'écran)'));
+    el.hidden = false;
   }
 
   // ---------------------------------------------------------------- réseau
@@ -266,15 +328,38 @@ export class Game {
     this.snaps = [];
     this.trails.clear();
     this.vfx.decals = [];
+    this.explored = new Uint8Array(room.width * room.height);
+    this.cam = null;
     this.resize();
     this.prerender();
     const g = gateInfo(room.rank);
     const total = (this.data.rules.dungeon?.rooms ?? 4) + 1;
+    const biome = this.data.enemies.biomes?.[room.biome];
     const hud = $('#hud-room');
     hud.innerHTML = '';
-    hud.append(h('span', { class: 'rank-badge', style: `--rc:${g.color}` }, g.rank), room.isBoss ? ` Salle du Gardien (${index + 1}/${total})` : ` Salle ${index + 1} / ${total}`);
-    if (room.isBoss) this.banner(`[SYSTÈME] Portail ${g.rank} — Le Gardien des Braises`, ['A', 'S'].includes(g.rank) ? 'Gardien renforcé — butin d\'exception' : ['B', 'C'].includes(g.rank) ? 'Gardien aguerri' : 'Phase 1', true);
-    else if (index > 0) this.banner(`[SYSTÈME] ${g.name}`, 'Éliminez tous les ennemis', true);
+    hud.append(h('span', { class: 'rank-badge', style: `--rc:${g.color}` }, g.rank), room.isBoss ? ` Salle du boss (${index + 1}/${total})` : ` Salle ${index + 1} / ${total}`, biome ? h('small', {}, ` · ${biome.name}`) : '');
+    this.renderPath();
+    if (room.isBoss) {
+      const b = this.data.enemies.bosses?.[room.boss];
+      const br = this.data.enemies.bossRarities;
+      const rare = ['mythique', 'legendaire'].includes(b?.rarity);
+      this.banner(`[SYSTÈME] ${br?.names?.[b?.rarity] ?? 'Boss'} : ${b?.name ?? '?'}`, `${b?.title ?? ''} — Portail ${g.rank}${rare ? ' · probabilité d\'apparition infime' : ''}`, true, rare ? 4200 : 3000);
+      if (rare) { this.vfx.shake = 900; document.body.classList.add('rare-boss'); setTimeout(() => document.body.classList.remove('rare-boss'), 3500); }
+    } else if (index > 0) this.banner(`[SYSTÈME] ${g.name} · ${biome?.name ?? ''}`, 'Éliminez tous les ennemis · les coffres se ramassent en marchant dessus', true);
+  }
+
+  /** Chemin parcouru (rangs des portails) ; les salles à venir restent inconnues, la 5e est celle du boss. */
+  renderPath() {
+    const root = $('#hud-path');
+    if (!root) return;
+    root.innerHTML = '';
+    const total = (this.data.rules.dungeon?.rooms ?? 4) + 1;
+    for (let i = 0; i < total; i++) {
+      const r = this.path[i];
+      const g = r ? gateInfo(r) : null;
+      const cur = i === this.roomIndex;
+      root.append(h('span', { class: `rank-badge ${cur ? 'cur' : ''} ${r ? '' : 'unknown'}`, style: `--rc:${g?.color ?? '#3a3460'}`, title: r ? `Salle ${i + 1} : portail ${r}` : (i === total - 1 ? 'Salle du boss' : 'Inconnue') }, r ?? (i === total - 1 ? '☠' : '?')));
+    }
   }
 
   onState(s) {
@@ -289,6 +374,9 @@ export class Game {
     if (s.boss) where.set('boss', s.boss);
     for (const f of s.fx) {
       const px = { ...f, x: (f.x ?? 0) * TILE, y: (f.y ?? 0) * TILE, from: f.from ? [f.from[0] * TILE, f.from[1] * TILE] : undefined };
+      const tdef = this.data.enemies.types?.[f.c] ?? this.data.enemies.types?.[f.type];
+      if (FX_COLORS[f.c]) px.cols = FX_COLORS[f.c];
+      else if (tdef?.palette) px.cols = [tdef.palette[2], tdef.palette[0], shade(tdef.palette[2], 0.5)];
       if (f.k === 'dmg') px.drift = Math.random() * 2 - 1;
       const src = f.id ? where.get(f.id) : null;
       if (f.x === undefined && src) { px.x = src.x * TILE; px.y = src.y * TILE; }
@@ -312,6 +400,7 @@ export class Game {
 
   onEvent(e) {
     const name = (pid) => this.info.players.find((p) => p.playerId === pid)?.pseudo ?? '?';
+    const bossName = () => this.data.enemies.bosses?.[this.room?.boss]?.name ?? 'Le boss';
     if (e.type === 'loadout') {
       if (e.playerId !== this.myId) return;
       this.loadout = e;
@@ -321,24 +410,43 @@ export class Game {
       if (e.playerId === this.myId) {
         this.banner(`[SYSTÈME] Changement de classe : ${e.title}`, `${TIER_NAME[e.tier]} — nouveaux sorts : ${skills}`, true);
         this.skillKey = null;
+        if (e.choose !== null && e.choose !== undefined) setTimeout(() => this.openPathChoice(e.choose), 1800);
       } else toast(`${name(e.playerId)} devient ${e.title} !`, 'ok');
+    } else if (e.type === 'pathChosen') {
+      if (e.playerId === this.myId) this.banner(`[SYSTÈME] Voie choisie : ${e.name}`, 'Votre singularité s\'affirme', true);
+      else toast(`${name(e.playerId)} suit la voie « ${e.name} »`, 'ok');
+    } else if (e.type === 'chestOpened') {
+      if (e.mimic) {
+        this.banner('[SYSTÈME] Ce coffre était une MIMIQUE !', 'Abattez-la : elle garde un trésor', true);
+        return;
+      }
+      const kind = this.data.rules.chests?.kinds?.[e.kind]?.name ?? 'Coffre';
+      const mine = e.gains?.[this.myId];
+      if (!mine) return;
+      toast(`${kind}${e.by !== this.myId ? ` (ouvert par ${name(e.by)})` : ''} : +${mine.gold} or`, 'ok');
+      for (const id of mine.loot ?? []) toast(`Butin : ${item(id).name} (${this.data.items.rarities[item(id).rarity].name})`, 'ok');
+      if (mine.blessing) {
+        const b = this.data.rules.blessings?.find((x) => x.id === mine.blessing);
+        this.banner(`[SYSTÈME] Bénédiction : ${b?.name ?? ''}`, `${modsList(b?.mods).join(' · ')} jusqu'à la fin du donjon`, true);
+      }
     } else if (e.type === 'gateChosen') {
       const g = gateInfo(e.rank);
-      toast(`Portail ${g.rank} franchi${e.boss ? ' — le Gardien vous attend' : ''}`, 'ok');
+      toast(`Portail ${g.rank} franchi${e.boss ? ' — un boss vous attend' : ''}`, 'ok');
     } else if (e.type === 'roomCleared') {
       const mine = e.rewards[this.myId];
       const nDoors = this.room?.doors?.length ?? 1;
-      if (!e.isBoss) this.banner('[SYSTÈME] Salle terminée', `${nDoors} portails ouverts : placez-vous devant celui de votre choix (vote du groupe)${mine ? ` · +${mine.xp} XP · +${mine.gold} or` : ''}`, true);
+      if (e.bonus) toast('Mimique vaincue !', 'ok');
+      else if (!e.isBoss) this.banner('[SYSTÈME] Salle terminée', `${nDoors} portails ouverts : restez 1 s devant celui de votre choix (vote du groupe)${mine ? ` · +${mine.xp} XP · +${mine.gold} or` : ''}`, true);
       if (mine) {
         for (const id of mine.loot) toast(`Butin : ${item(id).name} (${this.data.items.rarities[item(id).rarity].name})`, 'ok');
         const mats = {};
         for (const id of mine.materials ?? []) mats[id] = (mats[id] ?? 0) + 1;
         for (const [id, q] of Object.entries(mats)) toast(`Matériau : ${item(id).name} × ${q}`, 'ok');
         const cls = this.info.players.find((p) => p.playerId === this.myId)?.cls;
-        if (!e.isBoss && mine.loot.some((id) => item(id).class === cls)) toast(`Nouvel équipement : ${shortLabel(this.binds, 'inventory')} pour l'équiper dès la salle suivante`);
+        if (!e.isBoss && mine.loot.some((id) => item(id).class === cls || item(id).type === 'relic')) toast(`Nouvel équipement : ${shortLabel(this.binds, 'inventory')} pour l'équiper dès la salle suivante`);
       }
     } else if (e.type === 'bossPhase2') {
-      this.banner('Le Gardien s\'embrase !', 'Phase 2 : nova de feu et invocations');
+      this.banner(`${bossName()} entre en rage !`, 'Phase 2 : nouvelles attaques', false);
     } else if (e.type === 'playerDown') {
       toast(`${name(e.playerId)} est hors combat jusqu'à la fin de la salle`, 'err');
     } else if (e.type === 'playerDisconnected') {
@@ -352,17 +460,18 @@ export class Game {
 
   finish(r) {
     this.ended = true;
-    this.banner(r.success ? 'Victoire !' : 'Défaite…', r.success ? 'Le Gardien des Braises est vaincu' : 'Les gains des salles terminées sont conservés');
+    const b = r.boss ? this.data.enemies.bosses?.[r.boss] : null;
+    this.banner(r.success ? 'Victoire !' : 'Défaite…', r.success ? `${b?.name ?? 'Le boss'} est vaincu` : 'Les gains des salles terminées sont conservés');
   }
 
-  banner(title, sub = '', system = false) {
+  banner(title, sub = '', system = false, ms = 2600) {
     const el = $('#game-banner');
     el.innerHTML = '';
     el.append(title, h('small', {}, sub));
     el.classList.toggle('system', system);
     el.classList.add('show');
     clearTimeout(this.bannerTimer);
-    this.bannerTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    this.bannerTimer = setTimeout(() => el.classList.remove('show'), ms);
   }
 
   latest() {
@@ -408,8 +517,10 @@ export class Game {
     if (me) {
       $('#hud-hp').style.width = `${(me.hp / me.mhp) * 100}%`;
       $('#hud-shield').style.width = `${Math.min(100, (me.sh / me.mhp) * 100)}%`;
-      const buffs = [me.el && 'Élixir', me.wc && 'Cri de guerre', me.hs && 'Hâte', me.st && 'Furtif'].filter(Boolean).join(' · ');
-      $('#hud-hp-text').textContent = `${me.a ? '' : 'HORS COMBAT — '}${me.hp} / ${me.mhp} PV · niv. ${me.lv} · ${me.ti ?? ''}${buffs ? ` · ${buffs}` : ''}`;
+      $('#hud-hp-text').textContent = `${me.a ? '' : 'HORS COMBAT — '}${me.hp} / ${me.mhp} PV · niv. ${me.lv} · ${me.ti ?? ''}`;
+      const buffs = [me.el && 'Élixir', me.wc && 'Cri de guerre', me.hs && 'Hâte', me.st && 'Furtif', me.sl && 'Ralenti', me.bl && `✚ ${me.bl} bénédiction${me.bl > 1 ? 's' : ''}`].filter(Boolean);
+      $('#hud-buffs').textContent = buffs.join(' · ');
+      $('#btn-path').hidden = !(me.pc > 0);
       this.renderSkills(me);
     }
     const party = $('#hud-party');
@@ -423,8 +534,13 @@ export class Game {
     const bossEl = $('#hud-boss');
     bossEl.hidden = !s.boss;
     if (s.boss) {
+      const def = this.data.enemies.bosses?.[s.boss.bid];
+      const br = this.data.enemies.bossRarities;
+      const col = br?.colors?.[def?.rarity] ?? '#ff2e63';
+      bossEl.style.setProperty('--bc', col);
       bossEl.querySelector('.bar div').style.width = `${(s.boss.hp / s.boss.mhp) * 100}%`;
-      bossEl.querySelector('span').textContent = `[${s.rank ?? '?'}] Gardien des Braises${s.boss.ph === 2 ? ' — phase 2' : ''}`;
+      bossEl.querySelector('.bname').textContent = `[${s.rank ?? '?'}] ${def?.name ?? 'Boss'}${s.boss.ph === 2 ? ' — phase 2' : ''}`;
+      bossEl.querySelector('.btitle').textContent = `${br?.names?.[def?.rarity] ?? ''} · ${def?.title ?? ''}`;
     }
   }
 
@@ -481,16 +597,45 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- rendu
+  /** Le canevas occupe toute la zone de jeu ; la caméra suit le joueur dans les grandes salles. */
   resize() {
-    if (!this.room) return;
-    this.canvas.width = this.room.width * TILE * RES;
-    this.canvas.height = this.room.height * TILE * RES;
-    const w = this.room.width * TILE;
-    const hgt = this.room.height * TILE;
-    const top = document.querySelector('.topbar')?.offsetHeight ?? 0;
-    const scale = Math.min((window.innerWidth - 40) / w, (window.innerHeight - 70 - top) / hgt, 2.2);
-    this.canvas.style.width = `${Math.floor(w * scale)}px`;
-    this.canvas.style.height = `${Math.floor(hgt * scale)}px`;
+    const wrap = $('#game-wrap');
+    const W = wrap?.clientWidth ?? 0;
+    const H = wrap?.clientHeight ?? 0;
+    if (!W || !H) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.canvas.width = Math.round(W * dpr);
+    this.canvas.height = Math.round(H * dpr);
+    this.canvas.style.width = `${W}px`;
+    this.canvas.style.height = `${H}px`;
+    const tilePx = Math.max(30, Math.min(60, Math.min(W / 22, H / 13.5)));
+    Object.assign(this.view, { dpr, w: W, h: H, scale: tilePx / TILE });
+    this.cam = null;
+  }
+
+  updateMouseWorld() {
+    const v = this.view;
+    if (!v.scale) return;
+    this.mouse.x = (this.mouseCss.x - v.ox) / v.scale / TILE;
+    this.mouse.y = (this.mouseCss.y - v.oy) / v.scale / TILE;
+  }
+
+  /** Caméra centrée sur le joueur, bornée aux murs (salle plus petite que l'écran : centrée). */
+  updateCamera(s, dt) {
+    const v = this.view;
+    const me = s?.players.find((p) => p.id === this.myId) ?? s?.players[0];
+    const RW = this.room.width * TILE * v.scale;
+    const RH = this.room.height * TILE * v.scale;
+    const fx = me ? me.x * TILE : (this.room.width * TILE) / 2;
+    const fy = me ? me.y * TILE : (this.room.height * TILE) / 2;
+    const tx = RW <= v.w ? (v.w - RW) / 2 : Math.min(0, Math.max(v.w - RW, v.w / 2 - fx * v.scale));
+    const ty = RH <= v.h ? (v.h - RH) / 2 : Math.min(0, Math.max(v.h - RH, v.h / 2 - fy * v.scale));
+    if (!this.cam) this.cam = { x: tx, y: ty };
+    const k = Math.min(1, dt * 9);
+    this.cam.x += (tx - this.cam.x) * k;
+    this.cam.y += (ty - this.cam.y) * k;
+    v.ox = this.cam.x;
+    v.oy = this.cam.y;
   }
 
   prerender() {
@@ -501,13 +646,15 @@ export class Game {
     c.height = H * RES;
     const g = c.getContext('2d');
     g.scale(RES, RES);
-    let seed = (this.roomIndex + 1) * 9301;
+    const bio = this.data.enemies.biomes?.[this.room.biome] ?? { floor: ['#16162e', '#202046'], wall: '#6f4fd8', block: ['#4b3a86', '#2a1f52'], spark: '#3ea6ff' };
+    this.biome = bio;
+    let seed = (this.roomIndex + 1) * 9301 + this.room.width * 31;
     const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    // dalles de pierre
+    // dalles de pierre aux couleurs du biome
     for (let y = 0; y < this.room.height; y++) {
       for (let x = 0; x < this.room.width; x++) {
         const n = rnd();
-        g.fillStyle = this.room.isBoss ? `rgb(${40 + n * 14},${16 + n * 8},${42 + n * 10})` : `rgb(${22 + n * 10},${22 + n * 9},${46 + n * 14})`;
+        g.fillStyle = this.room.isBoss ? lerpHex(shade(bio.floor[0], 0.05), '#3a1030', n * 0.6) : lerpHex(bio.floor[0], bio.floor[1], n);
         g.fillRect(x * TILE, y * TILE, TILE, TILE);
         g.fillStyle = '#ffffff08';
         g.fillRect(x * TILE + 1, y * TILE + 1, TILE - 2, 2);
@@ -523,13 +670,13 @@ export class Game {
           g.lineTo(sx + (rnd() - 0.5) * 22, sy + (rnd() - 0.5) * 22);
           g.stroke();
         }
-        if (rnd() < 0.05) { // braise au sol
-          g.fillStyle = this.room.isBoss ? '#ff2e6366' : '#3ea6ff33';
+        if (rnd() < 0.05) { // braise / spore / éclat au sol
+          g.fillStyle = `${bio.spark}55`;
           g.beginPath(); g.arc(x * TILE + rnd() * TILE, y * TILE + rnd() * TILE, 1.5, 0, Math.PI * 2); g.fill();
         }
       }
     }
-    // blocs de pierre avec face supérieure et ombre
+    // blocs avec face supérieure et ombre
     for (const o of this.room.obstacles) {
       const px = o.x * TILE;
       const py = o.y * TILE;
@@ -537,11 +684,11 @@ export class Game {
       const hh = o.h * TILE;
       g.fillStyle = '#05030caa';
       g.fillRect(px + 4, py + 8, w, hh);
-      g.fillStyle = '#1c1238';
+      g.fillStyle = shade(bio.block[1], -0.4);
       g.fillRect(px, py + hh - 8, w, 8);
       const grd = g.createLinearGradient(px, py, px, py + hh);
-      grd.addColorStop(0, '#4b3a86');
-      grd.addColorStop(1, '#2a1f52');
+      grd.addColorStop(0, bio.block[0]);
+      grd.addColorStop(1, bio.block[1]);
       g.fillStyle = grd;
       g.fillRect(px, py, w, hh - 8);
       g.strokeStyle = '#00000055';
@@ -549,18 +696,16 @@ export class Game {
         g.beginPath(); g.moveTo(px, yy); g.lineTo(px + w, yy); g.stroke();
         for (let xx = px + ((yy / 10) % 2 ? 8 : 16); xx < px + w; xx += 16) { g.beginPath(); g.moveTo(xx, yy - 10); g.lineTo(xx, yy); g.stroke(); }
       }
-      g.strokeStyle = '#8f7bd6';
+      g.strokeStyle = shade(bio.block[0], 0.35);
       g.strokeRect(px + 0.5, py + 0.5, w - 1, hh - 9);
     }
-    // murs et vignette
-    g.strokeStyle = this.room.isBoss ? '#ff2e63' : '#6f4fd8';
+    // murs
+    g.strokeStyle = this.room.isBoss ? '#ff2e63' : bio.wall;
     g.lineWidth = 4;
     g.strokeRect(2, 2, W - 4, H - 4);
-    const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
-    vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, 'rgba(0,0,0,0.55)');
-    this.vignette = vg;
     this.floor = c;
+    // couleurs de la minimap
+    this.mmColors = { floor: shade(bio.floor[1], 0.15), block: shade(bio.block[0], 0.1), wall: this.room.isBoss ? '#ff2e63' : bio.wall };
   }
 
   /** Positions interpolées entre les deux états qui encadrent (maintenant − 100 ms). */
@@ -635,16 +780,30 @@ export class Game {
     this.lastFrame = now;
     const ctx = this.ctx;
     const s = this.interpolated();
+    const v = this.view;
+    if (!v.w) this.resize();
     this.vfx.update(dt);
-    ctx.setTransform(RES, 0, 0, RES, 0, 0);
+    this.updateCamera(s, dt);
+    this.updateMouseWorld();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#05030f';
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    let sx = 0;
+    let sy = 0;
     if (this.vfx.shake > 0) {
       const m = Math.min(6, this.vfx.shake / 60);
-      ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m);
+      sx = (Math.random() - 0.5) * m;
+      sy = (Math.random() - 0.5) * m;
     }
+    const k = v.dpr * v.scale;
+    ctx.setTransform(k, 0, 0, k, v.dpr * (v.ox + sx * v.scale), v.dpr * (v.oy + sy * v.scale));
+    ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this.floor, 0, 0, this.room.width * TILE, this.room.height * TILE);
+    ctx.imageSmoothingEnabled = true;
     if (!s) return;
     this.vfx.drawDecals(ctx);
     this.drawDoors(ctx, s, now);
+    this.drawChests(ctx, s, now);
     for (const t of s.tele) this.drawTelegraph(ctx, t, now);
 
     // entités triées par profondeur (y)
@@ -660,15 +819,188 @@ export class Game {
     this.vfx.drawParticles(ctx);
     this.vfx.drawTimed(ctx, TILE);
     // barres de vie et noms par-dessus tout
-    for (const e of s.enemies) this.hpBar(ctx, e.x * TILE, e.y * TILE - 24, 26, e.hp / e.mhp);
+    for (const e of s.enemies) this.drawEnemyBar(ctx, e);
     for (const p of s.players) this.drawNameplate(ctx, p);
-    ctx.fillStyle = this.vignette;
-    ctx.fillRect(0, 0, this.room.width * TILE, this.room.height * TILE);
     this.drawCursor(ctx, now);
+
+    // ---- couche écran : vignette, compte à rebours des portails, minimap
+    ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
+    if (!this.vignette || this.vignetteFor !== `${v.w}x${v.h}`) {
+      const vg = ctx.createRadialGradient(v.w / 2, v.h / 2, Math.min(v.w, v.h) * 0.35, v.w / 2, v.h / 2, Math.max(v.w, v.h) * 0.72);
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, 'rgba(0,0,0,0.5)');
+      this.vignette = vg;
+      this.vignetteFor = `${v.w}x${v.h}`;
+    }
+    ctx.fillStyle = this.vignette;
+    ctx.fillRect(0, 0, v.w, v.h);
+    if (s.door && s.dl > 0) {
+      ctx.font = '11px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#000';
+      ctx.fillStyle = '#e3f2ff';
+      const txt = `Choix du portail : ${Math.ceil(s.dl)} s`;
+      ctx.strokeText(txt, v.w / 2, 64);
+      ctx.fillText(txt, v.w / 2, 64);
+    }
+    this.drawOffscreen(ctx, s);
+    if (now - (this.mmAt ?? 0) > 100) { this.mmAt = now; this.drawMinimap(s); }
     // projectiles disparus : on oublie leurs traînées
     if (this.trails.size > 200) this.trails.clear();
     // animations d'entités disparues
     if (this.anim.size > 300) for (const [id, a] of this.anim) if (now - (a.seen ?? 0) > 3000) this.anim.delete(id);
+  }
+
+  /** Flèches au bord de l'écran vers les équipiers et le boss hors champ. */
+  drawOffscreen(ctx, s) {
+    const v = this.view;
+    const marks = s.players.filter((p) => p.id !== this.myId).map((p) => ({ x: p.x, y: p.y, c: CLASS_COLOR[p.c] ?? '#fff' }));
+    if (s.boss) marks.push({ x: s.boss.x, y: s.boss.y, c: '#ff2e63', big: 1 });
+    for (const m of marks) {
+      const px = m.x * TILE * v.scale + v.ox;
+      const py = m.y * TILE * v.scale + v.oy;
+      if (px > 0 && py > 0 && px < v.w && py < v.h) continue;
+      const cx = Math.min(v.w - 16, Math.max(16, px));
+      const cy = Math.min(v.h - 16, Math.max(16, py));
+      const a = Math.atan2(py - cy, px - cx);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(a);
+      ctx.fillStyle = m.c;
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(10 + (m.big ? 4 : 0), 0); ctx.lineTo(-6, -7); ctx.lineTo(-6, 7); ctx.closePath();
+      ctx.stroke(); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  /** Minimap : zones explorées (vision partagée du groupe), coffres repérés ; les salles suivantes restent inconnues. */
+  drawMinimap(s) {
+    const c = this.minimap;
+    const g = this.mm;
+    const R = this.room;
+    if (!c || !R || !this.explored) return;
+    const vision = this.data.rules.dungeon?.vision ?? 8;
+    const seers = s.players.filter((p) => p.a);
+    for (const p of seers) {
+      const x0 = Math.max(0, Math.floor(p.x - vision));
+      const x1 = Math.min(R.width - 1, Math.ceil(p.x + vision));
+      const y0 = Math.max(0, Math.floor(p.y - vision));
+      const y1 = Math.min(R.height - 1, Math.ceil(p.y + vision));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if ((x + 0.5 - p.x) ** 2 + (y + 0.5 - p.y) ** 2 <= vision * vision) this.explored[y * R.width + x] = 1;
+    }
+    const cell = Math.min(c.width / R.width, c.height / R.height);
+    const ox = (c.width - cell * R.width) / 2;
+    const oy = (c.height - cell * R.height) / 2;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, c.width, c.height);
+    g.fillStyle = '#05030fdd';
+    g.fillRect(0, 0, c.width, c.height);
+    g.translate(ox, oy);
+    if (!this.blockedGrid || this.blockedFor !== R) {
+      this.blockedGrid = new Uint8Array(R.width * R.height);
+      for (const o of R.obstacles) for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) this.blockedGrid[y * R.width + x] = 1;
+      this.blockedFor = R;
+    }
+    const col = this.mmColors ?? { floor: '#2a2450', block: '#5b4a9a', wall: '#6f4fd8' };
+    for (let y = 0; y < R.height; y++) {
+      for (let x = 0; x < R.width; x++) {
+        const i = y * R.width + x;
+        if (!this.explored[i]) continue;
+        g.fillStyle = this.blockedGrid[i] ? col.block : col.floor;
+        g.fillRect(x * cell, y * cell, cell + 0.5, cell + 0.5);
+      }
+    }
+    g.strokeStyle = col.wall;
+    g.lineWidth = 2;
+    g.strokeRect(0, 0, R.width * cell, R.height * cell);
+    const seen = (x, y) => this.explored[Math.floor(y) * R.width + Math.floor(x)];
+    const visible = (x, y) => seers.some((p) => (p.x - x) ** 2 + (p.y - y) ** 2 <= vision * vision);
+    // portails : position seulement (le rang se lit sur place)
+    for (const d of R.doors ?? []) {
+      if (!seen(d.x + 0.5, d.y + 1)) continue;
+      g.fillStyle = s.door ? '#e3f2ff' : '#6b6390';
+      g.fillRect(d.x * cell - 1, d.y * cell, cell + 1, d.h * cell);
+    }
+    for (const ch of s.ch ?? []) {
+      if (ch.o || !seen(ch.x, ch.y)) continue;
+      g.fillStyle = CHEST_COLOR[ch.k]?.[2] ?? '#ffd54f';
+      g.fillRect(ch.x * cell - 3, ch.y * cell - 3, 6, 6);
+    }
+    for (const e of s.enemies) {
+      if (!visible(e.x, e.y)) continue;
+      g.fillStyle = e.el ? '#ffb02e' : '#ff2e63';
+      g.beginPath(); g.arc(e.x * cell, e.y * cell, e.el ? 4 : 2.6, 0, Math.PI * 2); g.fill();
+    }
+    if (s.boss && visible(s.boss.x, s.boss.y)) {
+      g.fillStyle = '#ff2e63';
+      g.strokeStyle = '#fff';
+      g.beginPath(); g.arc(s.boss.x * cell, s.boss.y * cell, 7, 0, Math.PI * 2); g.fill(); g.stroke();
+    }
+    for (const al of s.allies ?? []) { g.fillStyle = '#b388ff'; g.fillRect(al.x * cell - 1.5, al.y * cell - 1.5, 3, 3); }
+    for (const p of s.players) {
+      g.fillStyle = CLASS_COLOR[p.c] ?? '#fff';
+      g.strokeStyle = p.id === this.myId ? '#fff' : '#000';
+      g.lineWidth = 2;
+      g.beginPath(); g.arc(p.x * cell, p.y * cell, p.id === this.myId ? 5 : 4, 0, Math.PI * 2); g.fill(); g.stroke();
+    }
+    // champ de la caméra
+    const v = this.view;
+    g.strokeStyle = '#ffffff55';
+    g.lineWidth = 1;
+    g.strokeRect((-v.ox / v.scale / TILE) * cell, (-v.oy / v.scale / TILE) * cell, (v.w / v.scale / TILE) * cell, (v.h / v.scale / TILE) * cell);
+  }
+
+  /** Coffres : couleur selon la rareté, couvercle ouvert une fois ramassés. */
+  drawChests(ctx, s, now) {
+    for (const c of s.ch ?? []) {
+      const x = c.x * TILE;
+      const y = c.y * TILE;
+      const [body, dark, glow] = CHEST_COLOR[c.k] ?? CHEST_COLOR.bois;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath(); ctx.ellipse(0, 8, 11, 4, 0, 0, Math.PI * 2); ctx.fill();
+      if (!c.o) {
+        const pulse = 0.5 + 0.5 * Math.sin(now / 300 + c.x);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 20);
+        g.addColorStop(0, `${glow}${c.k === 'bois' ? '33' : '77'}`);
+        g.addColorStop(1, `${glow}00`);
+        ctx.globalAlpha = 0.5 + 0.5 * pulse;
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        if ((c.k === 'systeme' || c.k === 'eclat' || c.k === 'or') && Math.random() < 0.08) this.vfx.spawn({ x: x + (Math.random() - 0.5) * 14, y: y - 4, vx: 0, vy: -30, life: 600, size: 1.4, color: glow, shape: 'line' });
+      }
+      ctx.globalAlpha = c.o ? 0.55 : 1;
+      ctx.fillStyle = body;
+      ctx.fillRect(-9, -3, 18, 11);
+      ctx.fillStyle = dark;
+      ctx.fillRect(-9, 1, 18, 2);
+      ctx.fillRect(-1.5, -3, 3, 11);
+      if (c.o) {
+        ctx.fillStyle = shade(body, 0.15);
+        ctx.fillRect(-9, -11, 18, 5);
+        ctx.fillStyle = '#05030c';
+        ctx.fillRect(-8, -3, 16, 3);
+      } else {
+        ctx.fillStyle = shade(body, 0.15);
+        ctx.beginPath(); ctx.moveTo(-9, -3); ctx.quadraticCurveTo(0, -11, 9, -3); ctx.fill();
+        ctx.fillStyle = glow;
+        ctx.fillRect(-2, -2, 4, 4);
+        if (c.k === 'systeme') {
+          ctx.font = '9px "Press Start 2P", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#7cc4ff';
+          ctx.fillText('!', 0, -14 - Math.sin(now / 200) * 2);
+        }
+      }
+      ctx.restore();
+    }
   }
 
   /** Portails de sortie (rang E à S) : fermés pendant le combat, tourbillon coloré une fois la salle terminée. */
@@ -728,17 +1060,6 @@ export class Game {
         });
       }
     });
-    if (open && s.dl > 0) {
-      ctx.font = '9px "Press Start 2P", monospace';
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#e3f2ff';
-      ctx.strokeStyle = '#000';
-      ctx.lineWidth = 3;
-      const txt = `Choix du portail : ${Math.ceil(s.dl)} s`;
-      ctx.textAlign = 'center';
-      ctx.strokeText(txt, (this.room.width * TILE) / 2, 40);
-      ctx.fillText(txt, (this.room.width * TILE) / 2, 40);
-    }
   }
 
   drawAlly(ctx, al, dt, now) {
@@ -755,22 +1076,38 @@ export class Game {
     const x = t.x * TILE;
     const y = t.y * TILE;
     const r = t.r * TILE;
-    if (t.k === 'nova') {
-      const k = 1 - Math.min(1, t.in / 1.5);
-      ctx.fillStyle = `rgba(255,60,20,${0.12 + 0.3 * k})`;
+    const zone = (rgb, total) => {
+      const k = 1 - Math.min(1, Math.max(0, t.in / (total || 1)));
+      ctx.fillStyle = `rgba(${rgb},${0.1 + 0.22 * k})`;
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(x, y, r * k, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(255,120,40,${0.25 * k})`;
-      ctx.fill();
+      ctx.fillStyle = `rgba(${rgb},${0.25 * k})`;
+      ctx.beginPath(); ctx.arc(x, y, r * k, 0, Math.PI * 2); ctx.fill();
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(now / 600);
-      ctx.strokeStyle = '#ff3c14';
+      ctx.strokeStyle = `rgb(${rgb})`;
       ctx.lineWidth = 2;
       ctx.setLineDash([10, 6]);
       ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
+      return k;
+    };
+    const rgbOf = (c) => ({ ice: '120,210,255', void: '178,107,255', holy: '255,220,120', fire: '255,90,30' }[c]);
+    if (t.k === 'nova') {
+      zone('255,60,20', t.tt ?? 1.5);
+    } else if (t.k === 'ecast') {
+      const tdef = this.data.enemies.types?.[t.c];
+      const hex = tdef?.palette?.[2] ?? '#c89bff';
+      const n = parseInt(hex.slice(1), 16);
+      zone(`${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`, 1.1);
+    } else if (t.k === 'eblast') {
+      zone('255,138,61', t.tt ?? 0.7);
+    } else if (t.k === 'bslash') {
+      const k = zone('255,46,99', t.tt ?? 0.5);
+      ctx.strokeStyle = `rgba(255,255,255,${0.3 + 0.6 * k})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(x - r * 0.6, y - r * 0.6); ctx.lineTo(x + r * 0.6, y + r * 0.6); ctx.moveTo(x + r * 0.6, y - r * 0.6); ctx.lineTo(x - r * 0.6, y + r * 0.6); ctx.stroke();
     } else if (t.k === 'rain') {
       ctx.strokeStyle = '#d9ffb0aa';
       ctx.setLineDash([6, 6]);
@@ -779,26 +1116,29 @@ export class Game {
       ctx.setLineDash([]);
       ctx.fillStyle = '#9be36b18';
       ctx.fill();
-    } else if (t.k === 'meteor') {
-      const k = 1 - Math.min(1, t.in / 1);
-      ctx.fillStyle = `rgba(255,100,30,${0.1 + 0.2 * k})`;
+    } else if (t.k === 'meteor' || t.k === 'bmeteor') {
+      const hostile = t.k === 'bmeteor';
+      const total = hostile ? (t.tt ?? 1.2) : 1;
+      const k = 1 - Math.min(1, t.in / total);
+      const rgb = rgbOf(t.c) ?? '255,100,30';
+      ctx.fillStyle = `rgba(${rgb},${0.1 + 0.2 * k})`;
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#ff8a3d';
+      ctx.strokeStyle = hostile ? `rgb(${rgb})` : '#ff8a3d';
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.beginPath(); ctx.arc(x, y, r * k, 0, Math.PI * 2); ctx.stroke();
-      // le météore tombe en diagonale
+      // le projectile tombe en diagonale
       const mx = x - 150 * (1 - k);
       const my = y - 260 * (1 - k);
-      this.vfx.trail('fireball', mx, my, Math.atan2(260, 150));
-      this.vfx.trail('fireball', mx, my, Math.atan2(260, 150));
+      const trailKind = t.c === 'ice' ? 'frost' : t.c === 'void' ? 'void' : 'fireball';
+      this.vfx.trail(trailKind, mx, my, Math.atan2(260, 150));
       const g = ctx.createRadialGradient(mx, my, 2, mx, my, 16);
       g.addColorStop(0, '#fff2c0');
-      g.addColorStop(0.5, '#ff8a3d');
-      g.addColorStop(1, 'rgba(255,60,0,0)');
+      g.addColorStop(0.5, `rgb(${rgb})`);
+      g.addColorStop(1, `rgba(${rgb},0)`);
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(mx, my, 16, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#3a2420';
+      ctx.fillStyle = t.c === 'ice' ? '#d9f6ff' : '#3a2420';
       ctx.beginPath(); ctx.arc(mx, my, 7, 0, Math.PI * 2); ctx.fill();
     }
   }
@@ -834,6 +1174,16 @@ export class Game {
       ctx.strokeStyle = `rgba(255,213,79,${0.5 + 0.3 * Math.sin(now / 120)})`;
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(x, y + 9, 15, 6, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (p.dh > 0) { // vote en cours devant un portail
+      ctx.strokeStyle = '#e3f2ff';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(x, y - 2, 18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p.dh); ctx.stroke();
+    }
+    if (p.sl) {
+      ctx.strokeStyle = 'rgba(200,200,255,0.6)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 3; i++) { const aa = now / 400 + i * 2.1; ctx.beginPath(); ctx.moveTo(x + Math.cos(aa) * 14, y + Math.sin(aa) * 6); ctx.lineTo(x - Math.cos(aa) * 14, y - Math.sin(aa) * 6); ctx.stroke(); }
     }
     if (p.id === this.myId) {
       ctx.strokeStyle = '#ffffff55';
@@ -937,17 +1287,47 @@ export class Game {
   drawEnemyEnt(ctx, e, dt, now) {
     const x = e.x * TILE;
     const y = e.y * TILE;
+    const def = this.data.enemies.types?.[e.ty] ?? {};
     const a = this.stepAnim(e.id, x, y, dt);
-    if (!a.moving) {
+    if (!a.moving && !e.z) {
       const t = this.nearestPlayer(x, y);
       if (t) a.face = Math.atan2(t.y * TILE - y, t.x * TILE - x);
+    }
+    if (e.ca !== undefined) a.face = e.ca;
+    // élan de charge : couloir annoncé au sol
+    if (e.st === 'w') {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(e.ca);
+      const w = (def.radius ?? 0.5) * TILE * 2;
+      ctx.fillStyle = `rgba(255,46,99,${0.15 + 0.15 * Math.sin(now / 50)})`;
+      ctx.fillRect(0, -w / 2, TILE * 5, w);
+      ctx.strokeStyle = '#ff2e6399';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(0, -w / 2, TILE * 5, w);
+      ctx.restore();
+    }
+    if (e.st === 'f') { // mèche : zone d'explosion qui clignote
+      const r = (def.blastRadius ?? 1.5) * TILE;
+      ctx.strokeStyle = Math.sin(now / 45) > 0 ? '#ff8a3d' : '#fff';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,90,30,0.15)';
+      ctx.fill();
+      if (Math.random() < 0.5) this.vfx.spawn({ x: x + (Math.random() - 0.5) * 6, y: y - 14, vx: (Math.random() - 0.5) * 60, vy: -60, life: 250, size: 1.5, color: '#ffd27a' });
     }
     if (e.sl) {
       ctx.fillStyle = 'rgba(130,210,255,0.25)';
       ctx.beginPath(); ctx.ellipse(x, y + 8, 13, 5, 0, 0, Math.PI * 2); ctx.fill();
       if (Math.random() < 0.15) this.vfx.spawn({ x: x + (Math.random() - 0.5) * 16, y: y - 10, vx: 0, vy: 15, life: 500, size: 1.8, color: '#e6fbff', shape: 'shard' });
     }
-    drawEnemy(ctx, e, { ...this.animArgs(a, now), x, y, moving: a.moving && !e.sn });
+    const base = FAMILY_BASE[def.family] ?? 0.4;
+    const scale = Math.max(0.8, Math.min(1.7, (def.radius ?? base) / base)) * (e.el ? 1.2 : 1);
+    if (e.st === 'c') { a.ghosts.push({ x, y, t: now }); }
+    a.ghosts = a.ghosts.filter((g) => now - g.t < 160);
+    for (const g of a.ghosts) drawMonster(ctx, def, { ...this.animArgs(a, now), x: g.x, y: g.y, alpha: 0.25, hurt: 0 }, { scale });
+    drawMonster(ctx, def, { ...this.animArgs(a, now), x, y, moving: a.moving && !e.sn }, { scale, elite: e.el, state: e.st });
+    if (e.bu && Math.random() < 0.35) this.vfx.spawn({ x: x + (Math.random() - 0.5) * 14, y: y - 4, vx: 0, vy: -50, life: 350, size: 2, color: Math.random() < 0.5 ? '#ff8a3d' : '#ffd27a' });
     if (e.sl) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -955,7 +1335,33 @@ export class Game {
       ctx.beginPath(); ctx.arc(x, y - 3, 12, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
+    if (e.z) { // au repos : n'a pas encore repéré les chasseurs
+      ctx.font = '9px "Press Start 2P", monospace';
+      ctx.fillStyle = '#9aa3c7aa';
+      ctx.textAlign = 'center';
+      ctx.fillText('z', x + 8, y - 20 - ((now / 400 + e.x) % 1) * 6);
+    }
     if (e.sn) this.drawStun(ctx, x, y - 22, now);
+  }
+
+  drawEnemyBar(ctx, e) {
+    const def = this.data.enemies.types?.[e.ty] ?? {};
+    const base = FAMILY_BASE[def.family] ?? 0.4;
+    const big = Math.max(0.8, Math.min(1.7, (def.radius ?? base) / base)) * (e.el ? 1.2 : 1);
+    const x = e.x * TILE;
+    const y = e.y * TILE - 18 * big - 6;
+    if (e.hp < e.mhp || e.el) this.hpBar(ctx, x, y, 26 * Math.min(1.5, big), e.hp / e.mhp, e.el ? '#ffb02e' : '#e53935');
+    if (e.el) {
+      const aff = this.data.enemies.elites?.affixes?.[e.el];
+      ctx.font = '13px VT323, monospace';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#000';
+      const label = `★ ${aff?.name ?? 'Élite'}`;
+      ctx.strokeText(label, x, y - 3);
+      ctx.fillStyle = ELITE_COLOR[e.el] ?? '#ffd54f';
+      ctx.fillText(label, x, y - 3);
+    }
   }
 
   drawStun(ctx, x, y, now) {
@@ -978,24 +1384,29 @@ export class Game {
   drawBossEnt(ctx, b, dt, now) {
     const x = b.x * TILE;
     const y = b.y * TILE;
+    const def = this.data.enemies.bosses?.[b.bid] ?? { sprite: 'colosse', radius: 0.9 };
     const a = this.stepAnim('boss', x, y, dt);
     if (b.st !== 'charging') { // en charge, il regarde où il fonce (déduit du déplacement)
       const t = this.nearestPlayer(x, y);
       if (t) a.face = Math.atan2(t.y * TILE - y, t.x * TILE - x);
     }
+    const ember = def.palette?.[2] ?? '#ff8a3d';
     if (b.st === 'charging') {
       a.ghosts.push({ x, y, t: now });
       this.vfx.trail('ember', x, y + 10, a.face);
     }
     a.ghosts = a.ghosts.filter((g) => now - g.t < 200);
-    for (const g of a.ghosts) { ctx.globalAlpha = 0.2; drawBoss(ctx, b, { ...this.animArgs(a, now), x: g.x, y: g.y, hurt: 0 }); }
+    const rc = this.data.enemies.bossRarities?.colors?.[def.rarity] ?? '#ff2e63';
+    const draw = (args) => (def.sprite === 'colosse' ? drawBoss(ctx, b, args) : drawBossSprite(ctx, b, def, args, { rarityColor: rc, phase: b.ph, state: b.st }));
+    for (const g of a.ghosts) { ctx.globalAlpha = 0.2; draw({ ...this.animArgs(a, now), x: g.x, y: g.y, hurt: 0, alpha: 0.2 }); }
     ctx.globalAlpha = 1;
-    if (b.st === 'novaWindup' && Math.random() < 0.8) {
+    if ((b.st === 'novaWindup' || b.st === 'spiral') && Math.random() < 0.8) {
       const ang = Math.random() * Math.PI * 2;
-      this.vfx.spawn({ x: x + Math.cos(ang) * 60, y: y + Math.sin(ang) * 60, vx: -Math.cos(ang) * 150, vy: -Math.sin(ang) * 150, life: 380, size: 2.4, color: '#ff8a3d' });
+      this.vfx.spawn({ x: x + Math.cos(ang) * 60, y: y + Math.sin(ang) * 60, vx: -Math.cos(ang) * 150, vy: -Math.sin(ang) * 150, life: 380, size: 2.4, color: ember });
     }
-    if (b.ph === 2 && Math.random() < 0.5) this.vfx.trail('ember', x + (Math.random() - 0.5) * 40, y - 30, -Math.PI / 2);
-    drawBoss(ctx, b, { ...this.animArgs(a, now), x, y });
+    if (b.ph === 2 && Math.random() < 0.4) this.vfx.spawn({ x: x + (Math.random() - 0.5) * 40, y: y - 20, vx: 0, vy: -60, life: 500, size: 2, color: ember, shape: 'line' });
+    if (b.bu && Math.random() < 0.4) this.vfx.spawn({ x: x + (Math.random() - 0.5) * 30, y: y - 10, vx: 0, vy: -50, life: 350, size: 2, color: '#ff8a3d' });
+    draw({ ...this.animArgs(a, now), x, y });
     if (b.sl) {
       ctx.fillStyle = 'rgba(130,210,255,0.18)';
       ctx.beginPath(); ctx.arc(x, y - 10, 34, 0, Math.PI * 2); ctx.fill();
@@ -1066,6 +1477,47 @@ export class Game {
         g.addColorStop(1, c[2]);
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
+        break;
+      }
+      case 'bone':
+      case 'bolt': {
+        ctx.strokeStyle = p.k === 'bone' ? '#e6e0cf' : '#3a2a1a';
+        ctx.lineWidth = p.k === 'bone' ? 2 : 2.6;
+        ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(4, 0); ctx.stroke();
+        ctx.fillStyle = p.k === 'bone' ? '#fff' : '#8a8f99';
+        ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(3, -3); ctx.lineTo(3, 3); ctx.fill();
+        break;
+      }
+      case 'web': {
+        ctx.strokeStyle = '#f2f2f2cc';
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 6; i++) { const aa = (i / 6) * Math.PI * 2 + now / 300; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(aa) * 7, Math.sin(aa) * 7); ctx.stroke(); }
+        ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.stroke();
+        break;
+      }
+      case 'void':
+      case 'spore':
+      case 'blood': {
+        const c = { void: ['#ffffff', '#b26bff', 'rgba(60,10,80,0)'], spore: ['#f2ffe0', '#9be36b', 'rgba(40,90,20,0)'], blood: ['#ffd0d8', '#ff2e63', 'rgba(120,0,20,0)'] }[p.k];
+        const f = 1 + Math.sin(now / 50) * 0.12;
+        const g = ctx.createRadialGradient(0, 0, 0.5, 0, 0, 8 * f);
+        g.addColorStop(0, c[0]); g.addColorStop(0.45, c[1]); g.addColorStop(1, c[2]);
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(0, 0, 8 * f, 0, Math.PI * 2); ctx.fill();
+        break;
+      }
+      case 'frost': {
+        ctx.shadowColor = '#9fe7ff'; ctx.shadowBlur = 8;
+        ctx.fillStyle = '#e6fbff';
+        ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(0, -3.5); ctx.lineTo(-8, 0); ctx.lineTo(0, 3.5); ctx.closePath(); ctx.fill();
+        ctx.shadowBlur = 0;
+        break;
+      }
+      case 'coin': {
+        const w = Math.abs(Math.cos(now / 80 + p.x)) * 5 + 1;
+        ctx.fillStyle = '#ffd54f';
+        ctx.beginPath(); ctx.ellipse(0, 0, w, 5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 1; ctx.stroke();
         break;
       }
       default: { // cendre

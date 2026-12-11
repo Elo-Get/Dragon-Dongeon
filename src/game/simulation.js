@@ -3,20 +3,23 @@
 // La simulation est déterministe : graine + entrées horodatées (n° de tick) => même partie.
 import { createRng, deriveSeed } from './rng.js';
 import { generateRoom, publicRoom } from './dungeon.js';
-import { playerStats, computeDamage, roomFactor, coopHpFactor, computeScore, levelForXp } from './stats.js';
-import { rollLoot, rollMaterials } from './loot.js';
+import { computeDamage, roomFactor, coopHpFactor, computeScore, levelForXp } from './stats.js';
+import { rollLoot, rollMaterials, rollItem, rollRelic } from './loot.js';
 import { normalizeRanks, pointsAvailable, canUpgrade, skillValue, SLOTS, defaultSkin, resolveSkills, evolutionTier, evolutionTitle } from './skills.js';
+import { effectiveStats, normalizePaths, pathDef, pendingPathChoices, EQUIP_TYPES } from './mods.js';
 import { moveCircle, resolveStuck, circleBlocked, lineOfSight, flowField, flowStep, dist, normalize, angleBetween, isBlocked } from './physics.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const DEG = Math.PI / 180;
+// effets différés qui blessent les joueurs (attaques ennemies annoncées au sol)
+const HOSTILE = new Set(['nova', 'bmeteor', 'bslash', 'ecast', 'eblast']);
 
 export class GameSimulation {
   /**
    * @param {object} o
    * @param {string} o.gameId
    * @param {number} o.seed
-   * @param {Array<{playerId,pseudo,cls,xp,equipment,consumables,skillRanks?,skin?,bag?}>} o.players
+   * @param {Array<{playerId,pseudo,cls,xp,equipment,consumables,skillRanks?,skin?,bag?,paths?}>} o.players
    * @param {object} o.data   données de jeu chargées
    * @param {object} o.balance paramètres d'équilibrage (instantané au lancement)
    */
@@ -35,6 +38,7 @@ export class GameSimulation {
     this.dungeon = { seed: this.seed, rooms: [] };
     this.path = [];
     this.allies = [];
+    this.chests = [];
     this.events = [];
     this.fx = [];
     this.inputLog = [];
@@ -43,6 +47,7 @@ export class GameSimulation {
     this.roomIndex = 0;
     this.roomsCleared = 0;
     this.bossKilled = false;
+    this.bossDef = null;
     this.ended = false;
     this.result = null;
     this.initialPlayers = structuredClone(players);
@@ -54,33 +59,38 @@ export class GameSimulation {
 
   // ------------------------------------------------------------------ joueurs
 
+  #equipable(cls, id) {
+    const it = this.data.itemsById.get(id);
+    return !!it && (it.type === 'relic' || ((it.type === 'weapon' || it.type === 'armor') && it.class === cls));
+  }
+
   #createPlayer(p, idx) {
     const level = levelForXp(p.xp, this.rules);
-    const stats = playerStats(this.data, p.cls, level, p.equipment);
-    const bag = (p.bag ?? []).filter((id) => {
-      const it = this.data.itemsById.get(id);
-      return it && it.type !== 'consumable' && it.class === p.cls;
-    });
-    return {
+    const classDef = this.data.classes[p.cls];
+    const player = {
       idx,
       playerId: p.playerId,
       pseudo: p.pseudo,
       cls: p.cls,
       equipment: { ...p.equipment },
-      skin: p.skin ?? defaultSkin(this.data.classes[p.cls]),
+      skin: p.skin ?? defaultSkin(classDef),
       skillRanks: normalizeRanks(p.skillRanks),
-      skills: resolveSkills(this.data.classes[p.cls], level),
+      paths: normalizePaths(classDef, p.paths),
+      blessings: [],
+      skills: resolveSkills(classDef, level),
       tier: evolutionTier(level, this.rules),
-      title: evolutionTitle(this.data.classes[p.cls], level, this.rules),
-      bag,
+      title: evolutionTitle(classDef, level, this.rules),
+      bag: (p.bag ?? []).filter((id) => this.#equipable(p.cls, id)),
       pendingEquip: {},
       xp: p.xp,
       level,
       levelStart: level,
-      stats,
+      stats: null,
+      mods: {},
       x: 0,
       y: 0,
-      hp: stats.maxHp,
+      hp: 0,
+      healAcc: 0,
       alive: true,
       connected: true,
       disconnectedAt: null,
@@ -91,15 +101,38 @@ export class GameSimulation {
       attacking: false,
       actions: [],
       ready: { basic: 0, q: 0, w: 0, e: 0, r: 0, potion: 0 },
-      buffs: { elixirUntil: 0, warcryUntil: 0, warcryRed: 0, shield: 0, shieldUntil: 0, hasteUntil: 0, haste: 0, stealthUntil: 0, ambush: 0, ambushRadius: 0 },
+      buffs: { elixirUntil: 0, warcryUntil: 0, warcryRed: 0, shield: 0, shieldUntil: 0, hasteUntil: 0, haste: 0, stealthUntil: 0, ambush: 0, ambushRadius: 0, slow: 0, slowUntil: 0 },
       dash: null,
       spin: null,
       consumables: { 'potion-soin': p.consumables?.['potion-soin'] ?? 0, 'elixir-force': p.consumables?.['elixir-force'] ?? 0 },
       consumedSinceSave: {},
       pending: { xp: 0, gold: 0 },
+      extraLoot: [],
       totals: { xp: 0, gold: 0, loot: [], materials: [] },
       kills: 0,
+      doorVote: -1,
+      doorSince: 0,
     };
+    this.#recalc(player, true);
+    return player;
+  }
+
+  /** Statistiques recalculées (niveau, équipement, voies, bénédictions), PV gardés en proportion. */
+  #recalc(p, full = false) {
+    const ratio = full || !p.stats ? 1 : p.hp / p.stats.maxHp;
+    p.stats = effectiveStats(this.data, p.cls, p.level, p.equipment, p.paths, p.blessings.map((b) => b.mods));
+    p.mods = p.stats.mods;
+    if (full) p.hp = p.stats.maxHp;
+    else if (p.alive) p.hp = Math.max(1, Math.round(ratio * p.stats.maxHp));
+  }
+
+  #heal(p, amount) {
+    if (!p.alive || amount <= 0) return;
+    p.healAcc += amount;
+    const n = Math.floor(p.healAcc);
+    if (n <= 0) return;
+    p.healAcc -= n;
+    p.hp = Math.min(p.stats.maxHp, p.hp + n);
   }
 
   get time() {
@@ -116,10 +149,7 @@ export class GameSimulation {
     if (!p || p.removed || this.ended) return false;
     const cur = this.pendingInputs.get(playerId) ?? {};
     const merged = { ...cur, ...input };
-    if (input.skill || cur.skill) merged.skill = input.skill || cur.skill;
-    if (input.use || cur.use) merged.use = input.use || cur.use;
-    if (input.upgrade || cur.upgrade) merged.upgrade = input.upgrade || cur.upgrade;
-    if (input.equip || cur.equip) merged.equip = input.equip || cur.equip;
+    for (const k of ['skill', 'use', 'upgrade', 'equip', 'path']) if (input[k] || cur[k]) merged[k] = input[k] || cur[k];
     this.pendingInputs.set(playerId, merged);
     return true;
   }
@@ -135,7 +165,7 @@ export class GameSimulation {
     if (connected) this.#loadoutEvent(p);
   }
 
-  /** Équipement porté, en attente (prochaine salle) et sac d'équipements de la classe : envoyé au joueur concerné. */
+  /** Équipement porté, en attente (prochaine salle), sac, voies et bonus : envoyé au joueur concerné. */
   #loadoutEvent(p) {
     this.events.push(this.loadout(p.playerId));
   }
@@ -143,7 +173,11 @@ export class GameSimulation {
   loadout(playerId) {
     const p = this.byId.get(playerId);
     if (!p) return null;
-    return { type: 'loadout', playerId: p.playerId, equipment: { ...p.equipment }, pending: { ...p.pendingEquip }, bag: [...p.bag] };
+    const { mods, ...stats } = p.stats;
+    return {
+      type: 'loadout', playerId: p.playerId, equipment: { ...p.equipment }, pending: { ...p.pendingEquip }, bag: [...p.bag],
+      paths: [...p.paths], blessings: p.blessings.map((b) => b.id), stats, mods: { ...mods }, tier: p.tier,
+    };
   }
 
   /**
@@ -157,10 +191,7 @@ export class GameSimulation {
     for (const id of Object.keys(p.consumables)) {
       p.consumables[id] = Math.max(0, (consumables[id] ?? 0) - (p.consumedSinceSave[id] ?? 0));
     }
-    p.bag = bag.filter((id) => {
-      const it = this.#item(id);
-      return it && (it.type === 'weapon' || it.type === 'armor') && it.class === p.cls;
-    });
+    p.bag = bag.filter((id) => this.#equipable(p.cls, id));
     for (const [type, id] of Object.entries(p.pendingEquip)) if (!p.bag.includes(id)) delete p.pendingEquip[type];
     this.#loadoutEvent(p);
   }
@@ -171,6 +202,7 @@ export class GameSimulation {
     this.inputLog.push([this.tick, p.idx, { sys: 'remove', reason }]);
     p.removed = true;
     p.alive = false;
+    this.allies = this.allies.filter((a) => a.owner !== playerId);
     this.events.push({ type: 'playerRemoved', playerId, reason, save: this.#consumptionSave(p, `remove`) });
   }
 
@@ -179,9 +211,10 @@ export class GameSimulation {
     if (input.move) p.move = { x: input.move.x, y: input.move.y };
     if (input.aim) p.aim = { x: input.aim.x, y: input.aim.y };
     if (typeof input.attack === 'boolean') p.attacking = input.attack;
-    // amélioration de sort et choix d'équipement : possibles même hors combat
+    // amélioration de sort, choix d'équipement ou de voie : possibles même hors combat
     if (input.upgrade) this.#upgrade(p, input.upgrade);
     if (input.equip) this.#requestEquip(p, input.equip);
+    if (input.path) this.#choosePath(p, input.path);
     if (!p.alive) return; // hors combat : aucune action jusqu'à la fin de la salle
     if (input.skill && p.actions.length < 4) p.actions.push({ skill: input.skill });
     if (input.use && p.actions.length < 4) p.actions.push({ use: input.use });
@@ -194,10 +227,22 @@ export class GameSimulation {
     this.fx.push({ k: 'rankUp', id: p.playerId, x: r2(p.x), y: r2(p.y), s: slot });
   }
 
+  /** Voie d'évolution choisie en partie (seulement pour un palier atteint et encore libre). */
+  #choosePath(p, { t, id }) {
+    const classDef = this.data.classes[p.cls];
+    if (!(t < p.tier) || p.paths[t] || !pathDef(classDef, t, id)) return;
+    p.paths[t] = id;
+    this.#recalc(p);
+    const def = pathDef(classDef, t, id);
+    this.fx.push({ k: 'evolve', id: p.playerId, x: r2(p.x), y: r2(p.y), ev: t + 1 });
+    this.events.push({ type: 'pathChosen', playerId: p.playerId, tier: t, path: id, name: def.name });
+    this.#loadoutEvent(p);
+  }
+
   /** Équiper un objet du sac : appliqué au début de la salle suivante (même objet une 2e fois = annuler). */
   #requestEquip(p, itemId) {
     const item = this.#item(itemId);
-    if (!item || item.type === 'consumable' || item.class !== p.cls || !p.bag.includes(itemId)) return;
+    if (!item || !this.#equipable(p.cls, itemId) || !p.bag.includes(itemId)) return;
     if (p.pendingEquip[item.type] === itemId) delete p.pendingEquip[item.type];
     else p.pendingEquip[item.type] = itemId;
     this.#loadoutEvent(p);
@@ -205,7 +250,7 @@ export class GameSimulation {
 
   #applyPendingEquip(p) {
     const changed = [];
-    for (const type of ['weapon', 'armor']) {
+    for (const type of EQUIP_TYPES) {
       const id = p.pendingEquip[type];
       if (!id) continue;
       const i = p.bag.indexOf(id);
@@ -217,6 +262,15 @@ export class GameSimulation {
     }
     p.pendingEquip = {};
     return changed;
+  }
+
+  /** Butin reçu en partie : équipement dans le sac (équipable à la salle suivante), potions utilisables tout de suite. */
+  #grantLoot(p, id) {
+    const it = this.#item(id);
+    if (!it) return;
+    if (this.#equipable(p.cls, id)) p.bag.push(id);
+    else if (it.type === 'consumable') p.consumables[id] = (p.consumables[id] ?? 0) + 1;
+    p.totals.loot.push(id);
   }
 
   // ------------------------------------------------------------------ salles
@@ -234,24 +288,27 @@ export class GameSimulation {
     this.path.push(rank);
     this.phase = 'fight';
     this.clearedAt = null;
+    this.roomRewarded = false;
     this.enemies = [];
     this.boss = null;
+    this.bossDef = null;
     this.projectiles = [];
     this.effects = [];
     this.allies = [];
+    this.chests = (this.room.chests ?? []).map((c) => ({ ...c, opened: false }));
     const n = this.activePlayers().length;
     const gate = this.gate;
-    const factor = roomFactor(index, this.data) * gate.factor;
-    const coop = coopHpFactor(n, this.balance);
-    for (const s of this.room.spawns) this.#spawnEnemy(s.type, s.x, s.y, factor, coop, false);
+    this.factor = roomFactor(index, this.data) * gate.factor;
+    this.coop = coopHpFactor(n, this.balance);
+    for (const s of this.room.spawns) this.#spawnEnemy(s.type, s.x, s.y, this.factor, this.coop, false, { elite: s.elite, pack: s.pack });
     if (this.room.isBoss) {
-      const b = this.data.enemies.boss;
-      const hp = Math.round(b.pv * gate.factor * coop * this.balance.multiplicateurPVEnnemis);
+      const def = this.data.enemies.bosses[this.room.boss];
+      this.bossDef = def;
+      const hp = Math.round(def.pv * gate.factor * this.coop * this.balance.multiplicateurPVEnnemis);
       this.boss = {
-        id: 'boss', x: this.room.bossSpawn.x, y: this.room.bossSpawn.y, hp, maxHp: hp,
-        attack: Math.round(b.attaque * Math.sqrt(gate.factor)), defense: b.defense, radius: b.radius, phase: 1, state: 'idle',
-        next: { charge: this.time + 2, salve: this.time + 3, nova: Infinity, invocation: Infinity },
-        charge: null, nova: null, lastHitBy: null, stunUntil: 0, slowUntil: 0, slow: 0, boss: true,
+        id: 'boss', bid: this.room.boss, x: this.room.bossSpawn.x, y: this.room.bossSpawn.y, hp, maxHp: hp,
+        attack: Math.round(def.attaque * Math.sqrt(gate.factor)), defense: def.defense, radius: def.radius, phase: 1, state: 'idle',
+        next: this.#bossNext(def, 1), charge: null, lastHitBy: null, stunUntil: 0, slowUntil: 0, slow: 0, boss: true, aggro: true,
       };
     }
 
@@ -263,25 +320,23 @@ export class GameSimulation {
         const newLevel = levelForXp(p.xp, this.rules);
         const equipped = this.#applyPendingEquip(p);
         if (newLevel !== p.level || equipped.length) {
-          const ratio = p.hp / p.stats.maxHp;
           if (newLevel !== p.level) this.fx.push({ k: 'lvl', id: p.playerId, x: r2(p.x), y: r2(p.y) });
           p.level = newLevel;
-          // évolution du champion : ses sorts deviennent leur version supérieure
+          // évolution du champion : ses sorts deviennent leur version supérieure, une voie est à choisir
           p.skills = resolveSkills(this.data.classes[p.cls], p.level);
           const tier = evolutionTier(p.level, this.rules);
           if (tier > p.tier) {
             p.tier = tier;
             p.title = evolutionTitle(this.data.classes[p.cls], p.level, this.rules);
             this.fx.push({ k: 'evolve', id: p.playerId, x: r2(p.x), y: r2(p.y), ev: tier });
-            this.events.push({ type: 'evolved', playerId: p.playerId, tier, title: p.title, skills: p.skills.map((s) => s.name) });
+            this.events.push({ type: 'evolved', playerId: p.playerId, tier, title: p.title, skills: p.skills.map((s) => s.name), choose: p.paths[tier - 1] ? null : tier - 1 });
           }
-          p.stats = playerStats(this.data, p.cls, p.level, p.equipment);
-          p.hp = Math.max(1, Math.round(ratio * p.stats.maxHp));
+          this.#recalc(p);
         }
         if (equipped.length) {
           this.events.push({
             type: 'playerEquipped', playerId: p.playerId,
-            save: { saveId: `${this.gameId}:equip${index}:${p.playerId}`, cls: p.cls, xp: 0, gold: 0, loot: [], consumed: {}, equip: equipped, skillRanks: { ...p.skillRanks } },
+            save: { saveId: `${this.gameId}:equip${index}:${p.playerId}`, cls: p.cls, xp: 0, gold: 0, loot: [], consumed: {}, equip: equipped, skillRanks: { ...p.skillRanks }, paths: [...p.paths] },
           });
           this.#loadoutEvent(p);
         }
@@ -300,6 +355,11 @@ export class GameSimulation {
       p.buffs.hasteUntil = 0;
       p.buffs.stealthUntil = 0;
       p.buffs.ambush = 0;
+      p.buffs.slowUntil = 0;
+      if (p.mods.shieldOnRoom) {
+        p.buffs.shield = Math.round(p.stats.maxHp * p.mods.shieldOnRoom);
+        p.buffs.shieldUntil = this.time + 12;
+      }
       p.dash = null;
       p.spin = null;
     }
@@ -307,14 +367,22 @@ export class GameSimulation {
     this.events.push({ type: 'roomStarted', roomIndex: index, room: publicRoom(this.room), rank, path: [...this.path] });
   }
 
-  #spawnEnemy(type, x, y, factor, coop, summoned) {
+  #spawnEnemy(type, x, y, factor, coop, summoned, { elite, pack = -1, aggro = false, summoner = null } = {}) {
     const t = this.data.enemies.types[type];
-    const hp = Math.round(t.pv * factor * coop * this.balance.multiplicateurPVEnnemis);
+    const E = this.data.enemies.elites;
+    const el = elite ? E.affixes[elite] : null;
+    const hp = Math.round(t.pv * factor * coop * this.balance.multiplicateurPVEnnemis * (el ? E.hpMult * (el.hp ?? 1) : 1));
+    const reward = (el ? E.rewardMult : 1) * (summoned ? 0.5 : 1);
     const e = {
       id: `e${this.nextId++}`, type, behavior: t.behavior, x, y, hp, maxHp: hp,
-      attack: Math.round(t.attaque * factor), defense: t.defense, range: t.range, cadence: t.cadence,
-      speed: t.speed, radius: t.radius, ready: this.time + 0.5 + this.rng.next() * t.cadence,
-      xp: t.xp * factor, gold: t.or * factor, summoned, lastHitBy: null, stunUntil: 0, slowUntil: 0, slow: 0,
+      attack: Math.round(t.attaque * factor * (el ? E.attackMult : 1)), defense: t.defense + (el?.defense ?? 0), range: t.range,
+      cadence: t.cadence * (el?.cadence ?? 1), speed: t.speed * (el?.speed ?? 1), radius: r2(t.radius * (el ? E.radiusMult : 1)),
+      ready: this.time + 0.5 + this.rng.next() * t.cadence,
+      xp: t.xp * factor * reward, gold: t.or * factor * reward, summoned, lastHitBy: null, stunUntil: 0, slowUntil: 0, slow: 0,
+      elite: elite ?? null, pack, aggro: aggro || summoned, summoner, state: null, stateUntil: 0,
+      nextCharge: this.time + 2 + this.rng.next() * 2, nextBlink: this.time + 1.5 + this.rng.next() * 2,
+      lifesteal: el?.lifesteal ?? 0, slowOnHit: el?.slowOnHit ?? t.slowOnHit ?? 0, deathBlast: el?.deathBlast ?? 0, blastMult: el?.blastMult ?? 1,
+      regen: t.regen ?? 0, burn: null,
     };
     this.enemies.push(e);
     return e;
@@ -322,51 +390,67 @@ export class GameSimulation {
 
   #roomCleared() {
     const isBoss = this.room.isBoss;
+    const first = !this.roomRewarded; // une mimique réveillée après coup ne redonne pas le butin de la salle
+    this.roomRewarded = true;
     const gate = this.gate;
-    const factor = roomFactor(this.roomIndex, this.data) * gate.factor;
+    const factor = this.factor;
     const context = isBoss ? 'boss' : 'salle';
     const rewards = {};
+    const rareMult = this.balance.multiplicateurButinRare * gate.loot;
     for (const p of this.activePlayers()) {
-      const xp = Math.round(p.pending.xp + (isBoss ? 0 : this.rules.progression.roomBonusXp * factor * this.balance.multiplicateurXP));
+      const bonusXp = first && !isBoss ? this.rules.progression.roomBonusXp * factor * this.balance.multiplicateurXP * (1 + (p.mods.xp ?? 0)) : 0;
+      const xp = Math.round(p.pending.xp + bonusXp);
       const gold = Math.round(p.pending.gold);
-      const lootRng = createRng(deriveSeed(this.seed, 'loot', this.roomIndex, p.idx)); // indice : rejeu possible même anonymisé
-      const loot = rollLoot(lootRng, this.data, p.cls, context, this.balance.multiplicateurButinRare * gate.loot);
-      const materials = rollMaterials(createRng(deriveSeed(this.seed, 'mat', this.roomIndex, p.idx)), this.data, context, gate.loot);
+      let loot = [];
+      let materials = [];
+      if (first) {
+        const lootRng = createRng(deriveSeed(this.seed, 'loot', this.roomIndex, p.idx)); // indice : rejeu possible même anonymisé
+        loot = rollLoot(lootRng, this.data, p.cls, context, rareMult);
+        if (isBoss) {
+          // butin supplémentaire selon la rareté du boss (relique garantie pour les boss mythiques et légendaires)
+          const bl = this.data.enemies.bossRarities.loot[this.bossDef.rarity] ?? {};
+          for (let i = 0; i < (bl.rolls ?? 0); i++) loot.push(rollItem(lootRng, this.data, p.cls, 'boss', rareMult * (bl.rare ?? 1), { forceEquipment: true, minRarity: 'rare' }));
+          if (lootRng.chance(bl.relic ?? 0)) loot.push(rollRelic(lootRng, this.data, bl.relicMin ?? 'rare', rareMult * (bl.rare ?? 1)));
+        } else if (lootRng.chance((this.rules.loot.relicChance?.salle ?? 0) * gate.loot)) {
+          loot.push(rollRelic(lootRng, this.data, 'commun', rareMult));
+        }
+        materials = rollMaterials(createRng(deriveSeed(this.seed, 'mat', this.roomIndex, p.idx)), this.data, context, gate.loot);
+      }
       p.xp += xp;
       p.totals.xp += xp;
       p.totals.gold += gold;
-      p.totals.loot.push(...loot);
       p.totals.materials.push(...materials);
       // l'équipement gagné rejoint le sac : il pourra être équipé pour la salle suivante
-      for (const id of loot) {
-        const it = this.#item(id);
-        if ((it.type === 'weapon' || it.type === 'armor') && it.class === p.cls) p.bag.push(id);
-        else if (it.type === 'consumable') p.consumables[id] = (p.consumables[id] ?? 0) + 1;
-      }
+      for (const id of loot) this.#grantLoot(p, id);
+      const all = [...p.extraLoot, ...loot];
+      p.extraLoot = [];
       rewards[p.playerId] = {
-        saveId: `${this.gameId}:room${this.roomIndex}:${p.playerId}`,
-        cls: p.cls, xp, gold, loot, materials, consumed: p.consumedSinceSave, skillRanks: { ...p.skillRanks },
+        saveId: `${this.gameId}:room${this.roomIndex}${first ? '' : `b${this.tick}`}:${p.playerId}`,
+        cls: p.cls, xp, gold, loot: all, materials, consumed: p.consumedSinceSave, skillRanks: { ...p.skillRanks }, paths: [...p.paths],
       };
       p.pending = { xp: 0, gold: 0 };
       p.consumedSinceSave = {};
     }
     for (const p of this.activePlayers()) this.#loadoutEvent(p);
-    if (isBoss) this.bossKilled = true;
-    else this.roomsCleared++;
-    this.events.push({ type: 'roomCleared', roomIndex: this.roomIndex, isBoss, rank: this.room.rank, rewards });
+    if (first) {
+      if (isBoss) this.bossKilled = true;
+      else this.roomsCleared++;
+    }
+    this.events.push({ type: 'roomCleared', roomIndex: this.roomIndex, isBoss, rank: this.room.rank, rewards, bonus: !first });
     if (isBoss) {
       this.#end(true);
     } else {
       this.phase = 'cleared';
       this.clearedAt = this.tick;
       this.projectiles = this.projectiles.filter((pr) => pr.from === 'player');
+      this.effects = this.effects.filter((ef) => !HOSTILE.has(ef.kind));
     }
   }
 
   #consumptionSave(p, tag) {
     const save = {
       saveId: `${this.gameId}:${tag}:${p.playerId}`, cls: p.cls, xp: 0, gold: 0, loot: [], consumed: p.consumedSinceSave,
-      skillRanks: { ...p.skillRanks },
+      skillRanks: { ...p.skillRanks }, paths: [...p.paths],
     };
     p.consumedSinceSave = {};
     return save;
@@ -383,11 +467,15 @@ export class GameSimulation {
         playerId: p.playerId, pseudo: p.pseudo, cls: p.cls, kills: p.kills, score,
         xp: p.totals.xp, gold: p.totals.gold, loot: p.totals.loot, materials: p.totals.materials,
         levelBefore: p.levelStart, levelAfter: levelForXp(p.xp, this.rules),
+        paths: [...p.paths], blessings: p.blessings.map((b) => b.id),
         removed: p.removed,
         finalSave: { ...this.#consumptionSave(p, 'end'), score, gameEnded: true },
       };
     });
-    this.result = { gameId: this.gameId, seed: this.seed, difficulty: this.difficulty, path: [...this.path], success, reason, durationSeconds, roomsCleared: this.roomsCleared, bossKilled: this.bossKilled, ticks: this.tick, players };
+    this.result = {
+      gameId: this.gameId, seed: this.seed, difficulty: this.difficulty, path: [...this.path], boss: this.room.isBoss ? this.room.boss : null,
+      success, reason, durationSeconds, roomsCleared: this.roomsCleared, bossKilled: this.bossKilled, ticks: this.tick, players,
+    };
     this.events.push({ type: 'gameEnded', result: this.result });
   }
 
@@ -412,22 +500,24 @@ export class GameSimulation {
       return this.#flush();
     }
 
-    // 3. joueurs (ils traversent les monstres en les poussant) et leurs invocations
+    // 3. joueurs (ils traversent les monstres en les poussant), invocations et coffres
     for (const p of this.players) if (p.alive && !p.removed) this.#updatePlayer(p);
     this.#updateAllies();
     this.#pushEnemies();
+    this.#updateChests();
 
     // 4. ennemis + boss (un joueur furtif n'est pas pris pour cible)
     if (this.phase === 'fight') {
       const targets = this.players.filter((p) => p.alive && !p.removed && p.buffs.stealthUntil <= this.time);
       if (targets.length) {
         this.field = flowField(this.room, targets);
-        for (const e of this.enemies) this.#updateEnemy(e, targets);
+        for (const e of [...this.enemies]) this.#updateEnemy(e, targets);
         if (this.boss) this.#updateBoss(targets);
       }
       this.#separateEnemies();
       this.#pushEnemies();
     }
+    this.#updateBurns();
     this.#unstick();
 
     // 5. projectiles et effets différés
@@ -442,8 +532,14 @@ export class GameSimulation {
       this.#roomCleared();
     } else if (this.phase === 'cleared') {
       // vote : tous les joueurs devant le même portail ; sinon, au bout du délai, le plus choisi (ou le plus facile)
+      // un vote compte après 1 s passée devant le portail (pas de choix involontaire en fin de combat)
       const alive = this.players.filter((p) => p.alive && !p.removed && p.connected);
-      const votes = alive.map((p) => this.#doorOf(p));
+      const hold = Math.round((this.rules.simulation.doorHoldSeconds ?? 1) / this.dt);
+      for (const p of this.players) {
+        const v = this.#doorOf(p);
+        if (v !== p.doorVote) { p.doorVote = v; p.doorSince = this.tick; }
+      }
+      const votes = alive.map((p) => (p.doorVote >= 0 && this.tick - p.doorSince >= hold ? p.doorVote : -1));
       const unanimous = alive.length > 0 && votes.every((v) => v >= 0 && v === votes[0]);
       const waited = (this.tick - this.clearedAt) * this.dt >= this.rules.simulation.doorWaitSeconds;
       if (unanimous || waited) {
@@ -453,6 +549,7 @@ export class GameSimulation {
           pick = count.indexOf(Math.max(...count));
         }
         const door = this.room.doors[pick] ?? this.room.doors[0];
+        for (const p of this.players) p.doorVote = -1;
         this.events.push({ type: 'gateChosen', roomIndex: this.roomIndex, rank: door.rank, boss: door.boss });
         this.#enterRoom(this.roomIndex + 1, false, door.rank);
       }
@@ -476,6 +573,57 @@ export class GameSimulation {
     return this.room.doors.findIndex((d) => p.y >= d.y - 0.6 && p.y <= d.y + d.h + 0.6);
   }
 
+  // ------------------------------------------------------------------ coffres
+
+  #updateChests() {
+    if (!this.chests.length) return;
+    const r = this.rules.chests.openRadius;
+    for (const c of this.chests) {
+      if (c.opened) continue;
+      const p = this.players.find((q) => q.alive && !q.removed && dist(q, c) <= r);
+      if (p) this.#openChest(c, p);
+    }
+  }
+
+  #openChest(c, opener) {
+    c.opened = true;
+    if (c.mimic) {
+      // piège : le coffre était une mimique
+      const e = this.#spawnEnemy('mimique', c.x, c.y, this.factor, this.coop, false, { aggro: true });
+      e.ready = this.time + 0.8;
+      if (this.phase === 'cleared') this.phase = 'fight';
+      this.fx.push({ k: 'mimic', x: r2(c.x), y: r2(c.y) });
+      this.events.push({ type: 'chestOpened', chestId: c.id, kind: c.kind, by: opener.playerId, mimic: true, gains: {} });
+      return;
+    }
+    const kind = this.rules.chests.kinds[c.kind];
+    const rareMult = (kind.rare ?? 1) * this.gate.loot * this.balance.multiplicateurButinRare;
+    const gains = {};
+    for (const p of this.activePlayers()) {
+      const rng = createRng(deriveSeed(this.seed, 'chest', c.id, p.idx));
+      const gold = Math.round(rng.int(kind.gold[0], kind.gold[1]) * this.gate.loot * (1 + (p.mods.gold ?? 0)));
+      p.pending.gold += gold;
+      const loot = [];
+      if (rng.chance(kind.item ?? 0)) loot.push(rollItem(rng, this.data, p.cls, 'salle', rareMult, kind.minRarity ? { forceEquipment: true, minRarity: kind.minRarity } : {}));
+      if (rng.chance(kind.relic ?? 0)) loot.push(rollRelic(rng, this.data, kind.relicMin ?? 'commun', rareMult));
+      for (const id of loot) { this.#grantLoot(p, id); p.extraLoot.push(id); }
+      let blessing = null;
+      if (kind.blessing) {
+        const owned = new Set(p.blessings.map((b) => b.id));
+        const pool = this.rules.blessings.filter((b) => !owned.has(b.id));
+        if (pool.length) {
+          blessing = rng.pick(pool);
+          p.blessings.push(blessing);
+          this.#recalc(p);
+        }
+      }
+      gains[p.playerId] = { gold, loot, blessing: blessing?.id ?? null };
+      if (loot.length || blessing) this.#loadoutEvent(p);
+    }
+    this.fx.push({ k: 'chest', x: r2(c.x), y: r2(c.y), c: c.kind });
+    this.events.push({ type: 'chestOpened', chestId: c.id, kind: c.kind, by: opener.playerId, gains });
+  }
+
   // ------------------------------------------------------------------ joueur
 
   #attackValue(p) {
@@ -493,9 +641,11 @@ export class GameSimulation {
   }
 
   #updatePlayer(p) {
-    const speed = this.rules.player.speed;
+    const slowed = p.buffs.slowUntil > this.time ? 1 - p.buffs.slow : 1;
+    const speed = p.stats.speed * slowed;
     p.facing = this.#aimDir(p);
     if (p.buffs.shieldUntil <= this.time) p.buffs.shield = 0;
+    if (p.mods.regen && p.hp < p.stats.maxHp) this.#heal(p, p.stats.maxHp * p.mods.regen * this.dt);
     if (p.dash) {
       this.#updateDash(p);
       return; // pendant une charge ou une roulade : ni déplacement libre ni attaque
@@ -517,7 +667,7 @@ export class GameSimulation {
     }
     if (p.attacking && p.connected && this.time >= p.ready.basic) {
       const haste = p.buffs.hasteUntil > this.time ? 1 - p.buffs.haste : 1;
-      p.ready.basic = this.time + cls.basicAttack.cadence * haste;
+      p.ready.basic = this.time + cls.basicAttack.cadence * haste * (1 - (p.mods.atkSpeed ?? 0));
       this.#basicAttack(p, cls.basicAttack);
     }
   }
@@ -546,7 +696,7 @@ export class GameSimulation {
     if (!skill || rank < 1) return;
     if (this.time < p.ready[slot]) return;
     const v = (key) => skillValue(skill, key, rank);
-    p.ready[slot] = this.time + v('cooldown');
+    p.ready[slot] = this.time + v('cooldown') * (1 - (p.mods.cdr ?? 0));
     const dir = this.#aimDir(p);
     const a = r2(Math.atan2(dir.y, dir.x));
     const id = p.playerId;
@@ -702,7 +852,7 @@ export class GameSimulation {
         let dealt = 0;
         for (const e of this.#allTargets()) {
           if (dist(p, e) > skill.radius + e.radius) continue;
-          dealt += this.#damageEnemy(e, this.#attackValue(p), v('multiplier'), p.playerId, p);
+          dealt += this.#damageEnemy(e, this.#attackValue(p), v('multiplier'), p.playerId);
           if (skill.slow) this.#slowEnemy(e, skill.slow, 2);
         }
         if (dealt > 0) p.hp = Math.min(p.stats.maxHp, p.hp + Math.round(dealt * skill.lifesteal));
@@ -710,12 +860,12 @@ export class GameSimulation {
         break;
       }
       case 'summon':
-        this.#summon(p, skill.kind, v('count'), v('duration'), v('multiplier'));
+        this.#summon(p, skill.kind, v('count') + (p.mods.summon ?? 0), v('duration'), v('multiplier'));
         this.fx.push({ k: 'arise', id, x: r2(p.x), y: r2(p.y), ev });
         break;
       case 'domain': {
         for (const e of this.#allTargets()) if (dist(p, e) <= skill.radius + e.radius) this.#stunEnemy(e, v('fear'));
-        this.#summon(p, skill.kind, v('count'), v('duration'), v('multiplier'));
+        this.#summon(p, skill.kind, v('count') + (p.mods.summon ?? 0), v('duration'), v('multiplier'));
         this.fx.push({ k: 'domain', id, x: r2(p.x), y: r2(p.y), r: skill.radius, ev });
         break;
       }
@@ -738,10 +888,10 @@ export class GameSimulation {
         cadence: def.cadence, arc: def.arc ?? 0, mult, until: this.time + duration, ready: this.time + 0.4, f: 0, swing: 0,
       });
     }
-    // au plus 8 ombres par joueur : les plus anciennes se dissipent
+    // au plus 10 ombres par joueur : les plus anciennes se dissipent
     const mine = this.allies.filter((a) => a.owner === p.playerId);
-    if (mine.length > 8) {
-      const drop = new Set(mine.slice(0, mine.length - 8).map((a) => a.id));
+    if (mine.length > 10) {
+      const drop = new Set(mine.slice(0, mine.length - 10).map((a) => a.id));
       this.allies = this.allies.filter((a) => !drop.has(a.id));
     }
   }
@@ -774,10 +924,10 @@ export class GameSimulation {
             for (const e of targets) {
               if (e.hp <= 0 || dist(a, e) > a.range + e.radius) continue;
               if (dist(a, e) > e.radius + 0.1 && angleBetween(dir.x, dir.y, e.x - a.x, e.y - a.y) > (a.arc / 2) * DEG) continue;
-              this.#damageEnemy(e, atk, a.mult, owner.playerId);
+              this.#damageEnemy(e, atk, a.mult, owner.playerId, { ally: true });
             }
           } else {
-            this.#damageEnemy(best, atk, a.mult, owner.playerId);
+            this.#damageEnemy(best, atk, a.mult, owner.playerId, { ally: true });
           }
           this.fx.push({ k: 'ally', id: a.id, x: r2(a.x), y: r2(a.y), a: r2(a.f), big: a.arc ? 1 : 0 });
         }
@@ -851,12 +1001,13 @@ export class GameSimulation {
   }
 
   #stunEnemy(e, duration) {
-    if (e.boss) return; // le Gardien est insensible aux étourdissements
+    if (e.boss) return; // les boss sont insensibles aux étourdissements
     e.stunUntil = Math.max(e.stunUntil, this.time + duration);
+    e.state = e.state === 'fuse' ? 'fuse' : null; // une charge annoncée est interrompue
   }
 
   #slowEnemy(e, ratio, duration) {
-    e.slow = e.boss ? ratio / 2 : ratio; // effet réduit de moitié sur le Gardien
+    e.slow = e.boss ? ratio / 2 : ratio; // effet réduit de moitié sur les boss
     e.slowUntil = Math.max(e.slowUntil, this.time + duration);
   }
 
@@ -911,10 +1062,10 @@ export class GameSimulation {
       const radius = p.buffs.ambushRadius;
       p.buffs.ambush = 0;
       p.buffs.stealthUntil = 0;
-      const dealt = this.#damageEnemy(e, this.#attackValue(p), mult * bonus, p.playerId, null, true);
+      const dealt = this.#damageEnemy(e, this.#attackValue(p), mult * bonus, p.playerId, { ambush: true });
       if (radius) {
         for (const o of this.#allTargets()) {
-          if (o !== e && dist(o, e) <= radius + o.radius) this.#damageEnemy(o, this.#attackValue(p), mult * bonus * 0.6, p.playerId, null, true);
+          if (o !== e && dist(o, e) <= radius + o.radius) this.#damageEnemy(o, this.#attackValue(p), mult * bonus * 0.6, p.playerId, { ambush: true });
         }
       }
       this.fx.push({ k: 'ambush', id: p.playerId, x: r2(e.x), y: r2(e.y), r: radius });
@@ -923,19 +1074,58 @@ export class GameSimulation {
     return this.#damageEnemy(e, this.#attackValue(p), mult, p.playerId);
   }
 
-  /** Inflige des dégâts ; renvoie les dégâts réellement retirés (utile pour le vol de vie). */
-  #damageEnemy(e, attack, mult, ownerId, _src = null, crit = false) {
+  /**
+   * Inflige des dégâts ; renvoie les dégâts réellement retirés (utile pour le vol de vie).
+   * Les bonus passifs du joueur s'appliquent ici : critique, exécution, dégâts aux boss, vol de vie, brûlure.
+   */
+  #damageEnemy(e, attack, mult, ownerId, opts = {}) {
     if (e.hp <= 0) return 0;
-    const dmg = computeDamage(attack, mult, e.defense, this.rules, this.balance.multiplicateurDegats);
+    const p = ownerId ? this.byId.get(ownerId) : null;
+    const M = this.rules.mods;
+    let m = mult;
+    let crit = !!opts.ambush;
+    if (p && !opts.raw) {
+      const md = p.mods;
+      if (opts.ally) m *= 1 + (md.summonDmg ?? 0);
+      if (md.crit && this.rng.next() < md.crit) { m *= M.critBase + (md.critDmg ?? 0); crit = true; }
+      if (md.execute && e.hp / e.maxHp < M.executeBelow) m *= 1 + md.execute;
+      if (md.bossDmg && e.boss) m *= 1 + md.bossDmg;
+    }
+    const dmg = computeDamage(attack, m, e.defense, this.rules, this.balance.multiplicateurDegats);
     const dealt = Math.min(dmg, e.hp);
     e.hp -= dmg;
     e.lastHitBy = ownerId ?? null;
-    this.fx.push({ k: 'dmg', id: e.id, x: r2(e.x), y: r2(e.y - 0.6), v: dmg, t: crit ? 'c' : 'e' });
+    if (!e.aggro) this.#aggroPack(e);
+    this.fx.push({ k: 'dmg', id: e.id, x: r2(e.x), y: r2(e.y - 0.6), v: dmg, t: opts.raw ? 'b' : crit ? 'c' : 'e' });
+    if (p && !opts.raw) {
+      if (p.mods.lifesteal && dealt > 0) this.#heal(p, dealt * p.mods.lifesteal);
+      if (p.mods.burn && e.hp > 0 && this.rng.next() < p.mods.burn) {
+        e.burn = { until: this.time + M.burnDuration, dps: attack * M.burnRatio, owner: p.playerId, next: this.time + 0.5 };
+      }
+    }
     return dealt;
   }
 
-  #hitPlayer(p, attack, mult) {
-    if (!p.alive || p.removed) return;
+  /** Brûlures (bonus « brûlure ») : dégâts toutes les 0,5 s, sans critique. */
+  #updateBurns() {
+    for (const e of this.#allTargets()) {
+      const b = e.burn;
+      if (!b) continue;
+      if (this.time >= b.until) { e.burn = null; continue; }
+      if (this.time >= b.next) {
+        b.next += 0.5;
+        this.#damageEnemy(e, b.dps * 0.5, 1, b.owner, { raw: true });
+      }
+    }
+  }
+
+  /** Coup reçu par un joueur ; src = monstre ou boss à l'origine (épines, vol de vie des élites). */
+  #hitPlayer(p, attack, mult, src = null, opts = {}) {
+    if (!p.alive || p.removed) return 0;
+    if (p.mods.dodge && this.rng.next() < p.mods.dodge) {
+      this.fx.push({ k: 'dodge', id: p.playerId, x: r2(p.x), y: r2(p.y - 0.6) });
+      return 0;
+    }
     let dmg = computeDamage(attack, mult, p.stats.defense, this.rules, 1);
     if (p.buffs.warcryUntil > this.time) {
       dmg = Math.max(1, Math.round(dmg * (1 - p.buffs.warcryRed)));
@@ -945,9 +1135,22 @@ export class GameSimulation {
       p.buffs.shield -= abs;
       dmg -= abs;
     }
-    if (dmg <= 0) return;
+    if (opts.slow) {
+      p.buffs.slow = opts.slow;
+      p.buffs.slowUntil = Math.max(p.buffs.slowUntil, this.time + 1.5);
+    }
+    if (dmg <= 0) return 0;
     p.hp -= dmg;
     this.fx.push({ k: 'dmg', id: p.playerId, x: r2(p.x), y: r2(p.y - 0.6), v: dmg, t: 'p' });
+    if (src && src.hp > 0) {
+      if (p.mods.thorns) {
+        const back = Math.max(1, Math.round(dmg * p.mods.thorns));
+        src.hp -= back;
+        src.lastHitBy = p.playerId;
+        this.fx.push({ k: 'dmg', id: src.id, x: r2(src.x), y: r2(src.y - 0.6), v: back, t: 't' });
+      }
+      if (src.lifesteal) src.hp = Math.min(src.maxHp, src.hp + dmg * src.lifesteal);
+    }
     if (p.hp <= 0) {
       p.hp = 0;
       p.alive = false;
@@ -956,6 +1159,7 @@ export class GameSimulation {
       p.spin = null;
       this.events.push({ type: 'playerDown', playerId: p.playerId });
     }
+    return dmg;
   }
 
   // ------------------------------------------------------------------ projectiles
@@ -970,6 +1174,11 @@ export class GameSimulation {
       x: owner.x, y: owner.y, dx: dir.x, dy: dir.y, speed, remaining: range, mult, kind,
       hit: new Set(), r: this.rules.projectileRadius?.[kind] ?? 0.2, ...extra,
     });
+  }
+
+  #enemyById(id) {
+    if (id === 'boss') return this.boss;
+    return this.enemies.find((e) => e.id === id) ?? null;
   }
 
   #updateProjectiles() {
@@ -999,7 +1208,7 @@ export class GameSimulation {
         } else {
           for (const p of this.players) {
             if (!p.alive || p.removed || dist(pr, p) > this.rules.player.radius + pr.r) continue;
-            this.#hitPlayer(p, pr.attack, pr.mult);
+            this.#hitPlayer(p, pr.attack, pr.mult, this.#enemyById(pr.ownerId), { slow: pr.slow });
             alive = false;
             break;
           }
@@ -1052,12 +1261,18 @@ export class GameSimulation {
           }
         }
         this.fx.push({ k: 'meteor', x: r2(ef.x), y: r2(ef.y), r: ef.radius, ev: ef.ev });
-      } else if (ef.kind === 'nova') {
-        for (const p of this.players) {
-          if (p.alive && !p.removed && dist(ef, p) <= ef.radius) this.#hitPlayer(p, this.boss?.attack ?? 0, ef.mult);
+      } else if (HOSTILE.has(ef.kind)) {
+        // attaque ennemie annoncée au sol : touche les joueurs encore dans la zone
+        if (this.phase === 'fight') {
+          const src = ef.src ? this.#enemyById(ef.src) : null;
+          for (const p of this.players) {
+            if (p.alive && !p.removed && dist(ef, p) <= ef.radius + this.rules.player.radius * 0.5) this.#hitPlayer(p, ef.attack, ef.mult, src, { slow: ef.slow });
+          }
         }
-        this.fx.push({ k: 'boom', x: r2(ef.x), y: r2(ef.y), r: ef.radius, fire: 1 });
-        if (this.boss) this.boss.state = 'idle';
+        if (ef.kind === 'bslash') this.fx.push({ k: 'bslash', x: r2(ef.x), y: r2(ef.y), r: ef.radius });
+        else if (ef.kind === 'bmeteor') this.fx.push({ k: 'meteor', x: r2(ef.x), y: r2(ef.y), r: ef.radius, c: ef.fx ?? 'fire' });
+        else this.fx.push({ k: 'boom', x: r2(ef.x), y: r2(ef.y), r: ef.radius, fire: 1, c: ef.fx });
+        if (ef.kind === 'nova' && this.boss) this.boss.state = 'idle';
       }
     }
     this.effects = keep;
@@ -1097,59 +1312,198 @@ export class GameSimulation {
   }
 
   #enemyShoot(e, target, speed) {
+    const def = this.data.enemies.types[e.type];
     const dir = normalize(target.x - e.x, target.y - e.y);
-    this.#spawnProjectile(e, dir, speed, e.range + 2, 1, e.type === 'pretreCendres' ? 'holy' : 'ash');
+    this.#spawnProjectile(e, dir, speed, e.range + 2, 1, def.proj ?? 'ash', e.slowOnHit ? { slow: e.slowOnHit } : {});
     this.fx.push({ k: 'cast', id: e.id, a: r2(Math.atan2(dir.y, dir.x)) });
+  }
+
+  /** Une meute réagit d'un bloc : quand un monstre repère (ou subit) un joueur, ses voisins aussi. */
+  #aggroPack(e) {
+    if (e.boss) return;
+    e.aggro = true;
+    if (e.pack < 0) return;
+    for (const o of this.enemies) {
+      if (!o.aggro && o.pack === e.pack) { o.aggro = true; o.ready = Math.max(o.ready, this.time + 0.3); }
+    }
   }
 
   #updateEnemy(e, targets) {
     if (e.hp <= 0 || targets.length === 0) return;
     const def = this.data.enemies.types[e.type];
+    if (e.regen && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * e.regen * this.dt);
     if (e.stunUntil > this.time) return; // étourdi : ni déplacement ni attaque
     const { target, d } = this.#nearest(e, targets);
-    const canAct = this.time >= e.ready;
-    if (e.behavior === 'melee') {
-      if (d <= e.range + this.rules.player.radius) {
-        if (canAct) {
-          e.ready = this.time + e.cadence;
-          this.#hitPlayer(target, e.attack, 1);
-          this.fx.push({ k: 'claw', id: e.id, x: r2(target.x), y: r2(target.y), a: r2(Math.atan2(target.y - e.y, target.x - e.x)) });
-        }
-      } else {
-        this.#chase(e, target);
-      }
-    } else if (e.behavior === 'ranged') {
-      const los = lineOfSight(this.room, e.x, e.y, target.x, target.y);
-      if (d < def.keepMin) this.#flee(e, target);
-      else if (d > def.keepMax || !los) this.#chase(e, target);
-      if (canAct && los && d <= e.range) {
-        e.ready = this.time + e.cadence;
-        this.#enemyShoot(e, target, def.projectileSpeed);
-      }
-    } else if (e.behavior === 'support') {
-      // soigne l'allié le plus blessé, reste derrière les autres ennemis
-      let wounded = null;
-      for (const a of this.enemies) {
-        if (a === e || a.hp <= 0 || a.hp >= a.maxHp) continue;
-        if (!wounded || a.hp / a.maxHp < wounded.hp / wounded.maxHp) wounded = a;
-      }
-      if (canAct && wounded && dist(e, wounded) <= e.range) {
-        e.ready = this.time + e.cadence;
-        wounded.hp = Math.min(wounded.maxHp, wounded.hp + Math.round(wounded.maxHp * def.healRatio));
-        this.fx.push({ k: 'heal', id: e.id, x: r2(wounded.x), y: r2(wounded.y), from: [r2(e.x), r2(e.y)] });
-      } else if (canAct && !wounded && d <= e.range && lineOfSight(this.room, e.x, e.y, target.x, target.y)) {
-        e.ready = this.time + e.cadence;
-        this.#enemyShoot(e, target, def.projectileSpeed);
-      }
-      if (d < e.range) this.#flee(e, target);
-      else if (wounded && dist(e, wounded) > e.range - 1) this.#moveToward(e, wounded.x, wounded.y);
-      else if (d > e.range + 3) this.#chase(e, target);
+    if (!e.aggro) {
+      // au repos jusqu'à ce qu'un joueur approche (salles plus grandes : on choisit ses combats)
+      if (d <= this.data.enemies.aggroRange && (d < 4 || lineOfSight(this.room, e.x, e.y, target.x, target.y))) this.#aggroPack(e);
+      else return;
     }
+    const canAct = this.time >= e.ready;
+    const reach = e.range + this.rules.player.radius;
+    switch (e.behavior) {
+      case 'charger':
+        if (this.#chargerStep(e, def, target, d)) return;
+        this.#melee(e, target, d, reach, canAct);
+        break;
+      case 'blinker':
+        if (this.time >= e.nextBlink && d > 2.5 && d <= def.blinkRange && this.#blink(e, target)) return;
+        this.#melee(e, target, d, reach, canAct);
+        break;
+      case 'bomber':
+        if (e.state === 'fuse') {
+          if (this.time >= e.stateUntil) this.#explodeEnemy(e, def.blastRadius, def.blastMult);
+          return;
+        }
+        if (d <= reach + 0.4) {
+          e.state = 'fuse';
+          e.stateUntil = this.time + def.fuse;
+          this.fx.push({ k: 'fuse', id: e.id, x: r2(e.x), y: r2(e.y) });
+          return;
+        }
+        this.#chase(e, target);
+        break;
+      case 'ranged': {
+        const los = lineOfSight(this.room, e.x, e.y, target.x, target.y);
+        if (d < def.keepMin) this.#flee(e, target);
+        else if (d > def.keepMax || !los) this.#chase(e, target);
+        if (canAct && los && d <= e.range) {
+          e.ready = this.time + e.cadence;
+          this.#enemyShoot(e, target, def.projectileSpeed);
+        }
+        break;
+      }
+      case 'caster': {
+        const los = lineOfSight(this.room, e.x, e.y, target.x, target.y);
+        if (d < 4) this.#flee(e, target);
+        else if (d > e.range - 1 || !los) this.#chase(e, target);
+        if (canAct && los && d <= e.range) {
+          e.ready = this.time + e.cadence;
+          this.effects.push({ kind: 'ecast', x: target.x, y: target.y, radius: def.castRadius, at: this.tick + Math.round(def.castDelay / this.dt), attack: e.attack, mult: 1.3, src: e.id, slow: e.slowOnHit || undefined, fx: e.type });
+          this.fx.push({ k: 'cast', id: e.id, a: r2(Math.atan2(target.y - e.y, target.x - e.x)) });
+        }
+        break;
+      }
+      case 'summoner': {
+        if (d < 5) this.#flee(e, target);
+        else if (d > e.range + 2) this.#chase(e, target);
+        if (canAct) {
+          const mine = this.enemies.filter((x) => x.summoner === e.id && x.hp > 0).length;
+          if (mine < def.summonMax) {
+            for (let i = 0; i < Math.min(2, def.summonMax - mine); i++) {
+              const ang = this.rng.next() * Math.PI * 2;
+              let x = e.x + Math.cos(ang) * 1.2;
+              let y = e.y + Math.sin(ang) * 1.2;
+              if (circleBlocked(this.room, x, y, 0.4)) { x = e.x; y = e.y; }
+              this.#spawnEnemy(def.summonType, x, y, this.factor, this.coop, true, { summoner: e.id });
+            }
+            this.fx.push({ k: 'summon', x: r2(e.x), y: r2(e.y), small: 1 });
+            e.ready = this.time + e.cadence;
+          } else e.ready = this.time + 1;
+        }
+        break;
+      }
+      case 'support': {
+        // soigne l'allié le plus blessé, reste derrière les autres ennemis
+        let wounded = null;
+        for (const a of this.enemies) {
+          if (a === e || a.hp <= 0 || a.hp >= a.maxHp) continue;
+          if (!wounded || a.hp / a.maxHp < wounded.hp / wounded.maxHp) wounded = a;
+        }
+        if (canAct && wounded && dist(e, wounded) <= e.range) {
+          e.ready = this.time + e.cadence;
+          wounded.hp = Math.min(wounded.maxHp, wounded.hp + Math.round(wounded.maxHp * def.healRatio));
+          this.fx.push({ k: 'heal', id: e.id, x: r2(wounded.x), y: r2(wounded.y), from: [r2(e.x), r2(e.y)] });
+        } else if (canAct && !wounded && d <= e.range && lineOfSight(this.room, e.x, e.y, target.x, target.y)) {
+          e.ready = this.time + e.cadence;
+          this.#enemyShoot(e, target, def.projectileSpeed);
+        }
+        if (d < e.range) this.#flee(e, target);
+        else if (wounded && dist(e, wounded) > e.range - 1) this.#moveToward(e, wounded.x, wounded.y);
+        else if (d > e.range + 3) this.#chase(e, target);
+        break;
+      }
+      default:
+        this.#melee(e, target, d, reach, canAct);
+    }
+  }
+
+  #melee(e, target, d, reach, canAct) {
+    if (d <= reach) {
+      if (canAct) {
+        e.ready = this.time + e.cadence;
+        this.#hitPlayer(target, e.attack, 1, e, { slow: e.slowOnHit });
+        this.fx.push({ k: 'claw', id: e.id, x: r2(target.x), y: r2(target.y), a: r2(Math.atan2(target.y - e.y, target.x - e.x)) });
+      }
+    } else {
+      this.#chase(e, target);
+    }
+  }
+
+  /** Charge annoncée (0,5 à 0,7 s d'élan, direction figée) puis ruée qui blesse au passage. */
+  #chargerStep(e, def, target, d) {
+    if (e.state === 'windup') {
+      if (this.time >= e.stateUntil) { e.state = 'charging'; e.stateUntil = this.time + 1; e.hit = new Set(); }
+      return true;
+    }
+    if (e.state === 'charging') {
+      const step = def.chargeSpeed * this.#speedMult(e) * this.dt;
+      const moved = moveCircle(this.room, e, e.cdir.x * step, e.cdir.y * step, e.radius);
+      for (const p of this.players) {
+        if (!p.alive || p.removed || e.hit.has(p.playerId) || dist(e, p) > e.radius + this.rules.player.radius + 0.15) continue;
+        e.hit.add(p.playerId);
+        this.#hitPlayer(p, e.attack, 1.4, e, { slow: e.slowOnHit });
+      }
+      if (!moved || this.time >= e.stateUntil) {
+        e.state = null;
+        e.nextCharge = this.time + def.chargeEvery;
+        e.ready = Math.max(e.ready, this.time + 0.6);
+      }
+      return true;
+    }
+    if (this.time >= e.nextCharge && d >= 2.2 && d <= 7 && lineOfSight(this.room, e.x, e.y, target.x, target.y)) {
+      e.state = 'windup';
+      e.stateUntil = this.time + def.windup;
+      e.cdir = normalize(target.x - e.x, target.y - e.y);
+      return true;
+    }
+    return false;
+  }
+
+  /** Téléportation derrière la cible (diablotins, rôdeurs du vide). */
+  #blink(e, target) {
+    const back = normalize(target.x - e.x, target.y - e.y);
+    const tries = [[back.x, back.y], [-back.y, back.x], [back.y, -back.x], [-back.x, -back.y]];
+    for (const [dx, dy] of tries) {
+      const x = target.x + dx * 1.1;
+      const y = target.y + dy * 1.1;
+      if (x < 0.5 || y < 0.5 || x > this.room.width - 0.5 || y > this.room.height - 0.5) continue;
+      if (circleBlocked(this.room, x, y, e.radius)) continue;
+      this.fx.push({ k: 'blink', id: e.id, x: r2(x), y: r2(y), from: [r2(e.x), r2(e.y)] });
+      e.x = x;
+      e.y = y;
+      e.nextBlink = this.time + this.data.enemies.types[e.type].blinkEvery;
+      e.ready = Math.max(e.ready, this.time + 0.35);
+      return true;
+    }
+    e.nextBlink = this.time + 1;
+    return false;
+  }
+
+  /** Explosion d'un monstre kamikaze : il meurt en blessant les joueurs autour (moitié de la récompense). */
+  #explodeEnemy(e, radius, mult) {
+    for (const p of this.players) {
+      if (p.alive && !p.removed && dist(e, p) <= radius + this.rules.player.radius * 0.5) this.#hitPlayer(p, e.attack, mult, null);
+    }
+    this.fx.push({ k: 'boom', x: r2(e.x), y: r2(e.y), r: radius, fire: 1 });
+    e.hp = 0;
+    e.exploded = true;
+    e.lastHitBy = null;
   }
 
   /**
    * Poussée douce façon MOBA : un joueur n'est jamais bloqué par un monstre, il le repousse
-   * (le Gardien, trop lourd, se laisse simplement traverser). La poussée passe par moveCircle :
+   * (les boss, trop lourds, se laissent simplement traverser). La poussée passe par moveCircle :
    * un monstre ne peut pas être poussé dans un mur.
    */
   #pushEnemies() {
@@ -1158,7 +1512,7 @@ export class GameSimulation {
     for (const p of this.players) {
       if (!p.alive || p.removed) continue;
       for (const e of this.enemies) {
-        if (e.hp <= 0) continue;
+        if (e.hp <= 0 || e.state === 'charging') continue;
         const dx = e.x - p.x;
         const dy = e.y - p.y;
         const d = Math.hypot(dx, dy);
@@ -1200,19 +1554,46 @@ export class GameSimulation {
 
   // ------------------------------------------------------------------ boss
 
+  #bossNext(def, phase) {
+    return Object.fromEntries(def.phases[String(phase)].map((a) => [a.id, this.time + (a.first ?? a.interval)]));
+  }
+
+  #bossMove(b, def, target, speedMult) {
+    const sp = def.speed * speedMult * this.dt;
+    if (lineOfSight(this.room, b.x, b.y, target.x, target.y)) {
+      const dir = normalize(target.x - b.x, target.y - b.y);
+      moveCircle(this.room, b, dir.x * sp, dir.y * sp, b.radius);
+    } else {
+      const s = flowStep(this.room, this.field, b.x, b.y, false);
+      if (s) {
+        const dir = normalize(s.x - b.x, s.y - b.y);
+        moveCircle(this.room, b, dir.x * sp, dir.y * sp, b.radius);
+      }
+    }
+  }
+
+  #bossProjectiles(b, angles, a) {
+    for (const ang of angles) {
+      this.#spawnProjectile(b, { x: Math.cos(ang), y: Math.sin(ang) }, a.speed, a.range, a.multiplier, a.proj ?? 'ember', a.slow ? { slow: a.slow } : {});
+    }
+  }
+
+  /**
+   * Boss générique piloté par les données (enemies.json) : chaque phase liste ses attaques
+   * (charge, salve, anneau, spirale, nova, pluie de météores, téléportation, invocation).
+   */
   #updateBoss(targets) {
     const b = this.boss;
     if (b.hp <= 0 || targets.length === 0) return;
-    const def = this.data.enemies.boss;
+    const def = this.bossDef;
     if (b.phase === 1 && b.hp < b.maxHp * def.phase2Threshold) {
       b.phase = 2;
       b.state = 'idle';
       b.charge = null;
-      b.next = { charge: this.time + 1, salve: Infinity, nova: this.time + 3, invocation: this.time + 2 };
-      this.events.push({ type: 'bossPhase2' });
-      this.fx.push({ k: 'phase2', x: r2(b.x), y: r2(b.y) });
+      b.next = this.#bossNext(def, 2);
+      this.events.push({ type: 'bossPhase2', boss: b.bid });
+      this.fx.push({ k: 'phase2', x: r2(b.x), y: r2(b.y), c: b.bid });
     }
-    const attacks = Object.fromEntries(def.phases[String(b.phase)].map((a) => [a.id, a]));
     const speedMult = (b.phase === 2 ? 1 + def.phase2SpeedBonus : 1) * this.#speedMult(b);
 
     if (b.state === 'charging') {
@@ -1222,63 +1603,108 @@ export class GameSimulation {
       for (const p of targets) {
         if (!c.hit.has(p.playerId) && dist(b, p) <= c.hitRange) {
           c.hit.add(p.playerId);
-          this.#hitPlayer(p, b.attack, c.mult);
+          this.#hitPlayer(p, b.attack, c.mult, b);
         }
       }
       if (!moved || this.time >= c.until) { b.state = 'idle'; b.charge = null; }
       return;
     }
     if (b.state === 'novaWindup') return; // immobile pendant l'annonce au sol
+    if (b.state === 'blinkWindup') {
+      if (this.time >= b.stateUntil) b.state = 'idle';
+      return;
+    }
+    if (b.state === 'spiral') {
+      if (this.time >= b.spiral.until) { b.state = 'idle'; b.spiral = null; return; }
+      const s = b.spiral;
+      s.acc += s.a.rate * this.dt;
+      while (s.acc >= 1) {
+        s.acc -= 1;
+        const angles = Array.from({ length: s.a.arms }, (_, k) => s.angle + (k * Math.PI * 2) / s.a.arms);
+        this.#bossProjectiles(b, angles, s.a);
+        s.angle += (s.a.turn ?? 2) / s.a.rate;
+      }
+      return;
+    }
 
     const { target, d } = this.#nearest(b, targets);
-    if (attacks.nova && this.time >= b.next.nova) {
-      b.next.nova = this.time + attacks.nova.interval;
-      b.state = 'novaWindup';
-      this.effects.push({ kind: 'nova', x: b.x, y: b.y, radius: attacks.nova.radius, at: this.tick + Math.round(attacks.nova.telegraph / this.dt), mult: attacks.nova.multiplier });
-      return;
-    }
-    if (attacks.invocation && this.time >= b.next.invocation) {
-      b.next.invocation = this.time + attacks.invocation.interval;
-      const factor = roomFactor(def.summonFactorRoom, this.data) * this.gate.factor;
-      const coop = coopHpFactor(this.activePlayers().length, this.balance);
-      for (let i = 0; i < attacks.invocation.count; i++) {
-        const angle = this.rng.next() * Math.PI * 2;
-        let x = b.x + Math.cos(angle) * 2;
-        let y = b.y + Math.sin(angle) * 2;
-        if (circleBlocked(this.room, x, y, 0.4)) { x = b.x; y = b.y; }
-        this.#spawnEnemy(attacks.invocation.type, x, y, factor, coop, true);
-      }
-      this.fx.push({ k: 'summon', x: r2(b.x), y: r2(b.y) });
-    }
-    if (attacks.charge && this.time >= b.next.charge) {
-      b.next.charge = this.time + attacks.charge.interval;
-      const victim = targets[Math.floor(this.rng.next() * targets.length)];
-      const dir = normalize(victim.x - b.x, victim.y - b.y);
-      b.state = 'charging';
-      b.charge = { dx: dir.x, dy: dir.y, speed: attacks.charge.chargeSpeed, until: this.time + attacks.charge.maxDuration, hit: new Set(), hitRange: attacks.charge.hitRange, mult: attacks.charge.multiplier };
-      return;
-    }
-    if (attacks.salve && this.time >= b.next.salve) {
-      b.next.salve = this.time + attacks.salve.interval;
-      const base = Math.atan2(target.y - b.y, target.x - b.x);
-      const n = attacks.salve.projectiles;
-      for (let i = 0; i < n; i++) {
-        const a = base + (i - (n - 1) / 2) * (attacks.salve.spread / (n - 1)) * DEG;
-        this.#spawnProjectile(b, { x: Math.cos(a), y: Math.sin(a) }, attacks.salve.speed, attacks.salve.range, attacks.salve.multiplier, 'ember');
-      }
-    }
-    if (d > 2.5) {
-      if (lineOfSight(this.room, b.x, b.y, target.x, target.y)) {
-        const dir = normalize(target.x - b.x, target.y - b.y);
-        moveCircle(this.room, b, dir.x * def.speed * speedMult * this.dt, dir.y * def.speed * speedMult * this.dt, b.radius);
-      } else {
-        const s = flowStep(this.room, this.field, b.x, b.y, false);
-        if (s) {
-          const dir = normalize(s.x - b.x, s.y - b.y);
-          moveCircle(this.room, b, dir.x * def.speed * speedMult * this.dt, dir.y * def.speed * speedMult * this.dt, b.radius);
+    for (const a of def.phases[String(b.phase)]) {
+      if (this.time < (b.next[a.id] ?? Infinity)) continue;
+      b.next[a.id] = this.time + a.interval;
+      switch (a.id) {
+        case 'nova':
+          b.state = 'novaWindup';
+          this.effects.push({ kind: 'nova', x: b.x, y: b.y, radius: a.radius, at: this.tick + Math.round(a.telegraph / this.dt), mult: a.multiplier, attack: b.attack, src: 'boss', total: a.telegraph });
+          return;
+        case 'charge': {
+          const victim = targets[Math.floor(this.rng.next() * targets.length)];
+          const dir = normalize(victim.x - b.x, victim.y - b.y);
+          b.state = 'charging';
+          b.charge = { dx: dir.x, dy: dir.y, speed: a.chargeSpeed, until: this.time + a.maxDuration, hit: new Set(), hitRange: a.hitRange, mult: a.multiplier };
+          return;
         }
+        case 'blink': {
+          const victim = targets[Math.floor(this.rng.next() * targets.length)];
+          const back = normalize(victim.x - b.x, victim.y - b.y);
+          for (const [dx, dy] of [[back.x, back.y], [-back.y, back.x], [back.y, -back.x]]) {
+            const x = victim.x + dx * (b.radius + 0.9);
+            const y = victim.y + dy * (b.radius + 0.9);
+            if (circleBlocked(this.room, x, y, b.radius)) continue;
+            this.fx.push({ k: 'blink', id: 'boss', x: r2(x), y: r2(y), from: [r2(b.x), r2(b.y)], big: 1 });
+            b.x = x;
+            b.y = y;
+            break;
+          }
+          b.state = 'blinkWindup';
+          b.stateUntil = this.time + a.telegraph;
+          this.effects.push({ kind: 'bslash', x: b.x, y: b.y, radius: a.radius, at: this.tick + Math.round(a.telegraph / this.dt), mult: a.multiplier, attack: b.attack, src: 'boss', total: a.telegraph });
+          return;
+        }
+        case 'spiral':
+          b.state = 'spiral';
+          b.spiral = { until: this.time + a.duration, acc: 0, angle: Math.atan2(target.y - b.y, target.x - b.x), a };
+          this.fx.push({ k: 'roar', x: r2(b.x), y: r2(b.y) });
+          return;
+        case 'salve': {
+          const base = Math.atan2(target.y - b.y, target.x - b.x);
+          const n = a.projectiles;
+          this.#bossProjectiles(b, Array.from({ length: n }, (_, i) => base + (n > 1 ? (i - (n - 1) / 2) * (a.spread / (n - 1)) * DEG : 0)), a);
+          break;
+        }
+        case 'ring': {
+          const base = this.rng.next() * Math.PI * 2;
+          this.#bossProjectiles(b, Array.from({ length: a.projectiles }, (_, i) => base + (i * Math.PI * 2) / a.projectiles), a);
+          this.fx.push({ k: 'roar', x: r2(b.x), y: r2(b.y), small: 1 });
+          break;
+        }
+        case 'meteors': {
+          for (let i = 0; i < a.count; i++) {
+            const t = targets[i % targets.length];
+            const off = i < targets.length ? 0 : 1 + this.rng.next() * 2.5;
+            const ang = this.rng.next() * Math.PI * 2;
+            const x = Math.min(this.room.width - 0.8, Math.max(0.8, t.x + Math.cos(ang) * off));
+            const y = Math.min(this.room.height - 0.8, Math.max(0.8, t.y + Math.sin(ang) * off));
+            this.effects.push({ kind: 'bmeteor', x, y, radius: a.radius, at: this.tick + Math.round((a.delay + i * 0.12) / this.dt), mult: a.multiplier, attack: b.attack, src: 'boss', fx: a.fx, total: a.delay });
+          }
+          break;
+        }
+        case 'invocation': {
+          const factor = roomFactor(def.summonFactorRoom, this.data) * this.gate.factor;
+          for (let i = 0; i < a.count; i++) {
+            const angle = this.rng.next() * Math.PI * 2;
+            let x = b.x + Math.cos(angle) * 2;
+            let y = b.y + Math.sin(angle) * 2;
+            if (circleBlocked(this.room, x, y, 0.45)) { x = b.x; y = b.y; }
+            this.#spawnEnemy(a.type, x, y, factor, this.coop, true);
+          }
+          this.fx.push({ k: 'summon', x: r2(b.x), y: r2(b.y) });
+          break;
+        }
+        default:
+          break;
       }
     }
+    if (d > 2.5) this.#bossMove(b, def, target, speedMult);
   }
 
   // ------------------------------------------------------------------ morts
@@ -1286,29 +1712,42 @@ export class GameSimulation {
   #collectDeaths() {
     const mXp = this.balance.multiplicateurXP;
     const survivors = [];
+    const E = this.data.enemies.elites;
     for (const e of this.enemies) {
       if (e.hp > 0) { survivors.push(e); continue; }
       const killer = this.byId.get(e.lastHitBy);
-      if (killer) killer.kills++;
-      for (const p of this.activePlayers()) {
-        p.pending.xp += e.xp * mXp;
-        p.pending.gold += e.gold;
+      if (killer) {
+        killer.kills++;
+        if (killer.mods.onKillHeal) this.#heal(killer, killer.stats.maxHp * killer.mods.onKillHeal);
       }
-      this.fx.push({ k: 'death', id: e.id, x: r2(e.x), y: r2(e.y), type: e.type });
+      const share = e.exploded ? 0.5 : 1;
+      for (const p of this.activePlayers()) {
+        p.pending.xp += e.xp * mXp * share * (1 + (p.mods.xp ?? 0));
+        p.pending.gold += e.gold * share * (1 + (p.mods.gold ?? 0));
+      }
+      this.fx.push({ k: 'death', id: e.id, x: r2(e.x), y: r2(e.y), type: e.type, el: e.elite ? 1 : 0 });
+      if (e.deathBlast) {
+        this.effects.push({ kind: 'eblast', x: e.x, y: e.y, radius: e.deathBlast, at: this.tick + 14, attack: e.attack, mult: e.blastMult, total: 0.7 });
+      }
+      // une élite vaincue laisse parfois un coffre
+      if (e.elite && this.rng.next() < E.chestChance) {
+        this.chests.push({ id: `d${e.id}`, x: e.x, y: e.y, kind: this.rng.next() < 0.75 ? 'argent' : 'or', opened: false });
+      }
     }
     this.enemies = survivors;
     if (this.boss && this.boss.hp <= 0 && !this.boss.dead) {
       this.boss.dead = true;
       this.boss.hp = 0;
-      const def = this.data.enemies.boss;
+      const def = this.bossDef;
       const killer = this.byId.get(this.boss.lastHitBy);
       if (killer) killer.kills++;
       for (const p of this.activePlayers()) {
-        p.pending.xp += def.xp * mXp;
-        p.pending.gold += def.or;
+        p.pending.xp += def.xp * mXp * (1 + (p.mods.xp ?? 0));
+        p.pending.gold += def.or * (1 + (p.mods.gold ?? 0));
       }
       this.enemies = []; // les invocations disparaissent avec le boss
-      this.effects = this.effects.filter((ef) => ef.kind !== 'nova');
+      this.effects = this.effects.filter((ef) => !HOSTILE.has(ef.kind));
+      this.projectiles = this.projectiles.filter((pr) => pr.from === 'player');
       this.fx.push({ k: 'death', x: r2(this.boss.x), y: r2(this.boss.y), type: 'boss' });
     }
   }
@@ -1319,6 +1758,7 @@ export class GameSimulation {
     const fx = this.fx;
     this.fx = [];
     const t = this.time;
+    const enemyState = (e) => (e.state === 'windup' ? 'w' : e.state === 'charging' ? 'c' : e.state === 'fuse' ? 'f' : undefined);
     return {
       t: this.tick,
       room: this.roomIndex,
@@ -1329,7 +1769,7 @@ export class GameSimulation {
       rank: this.room.rank,
       dl: this.phase === 'cleared' ? Math.max(0, r2(this.rules.simulation.doorWaitSeconds - (this.tick - this.clearedAt) * this.dt)) : 0,
       players: this.players.filter((p) => !p.removed).map((p) => ({
-        id: p.playerId, n: p.pseudo, c: p.cls, x: r2(p.x), y: r2(p.y), hp: p.hp, mhp: p.stats.maxHp,
+        id: p.playerId, n: p.pseudo, c: p.cls, x: r2(p.x), y: r2(p.y), hp: Math.ceil(p.hp), mhp: p.stats.maxHp,
         a: p.alive ? 1 : 0, on: p.connected ? 1 : 0, lv: p.level,
         f: r2(Math.atan2(p.facing.y, p.facing.x)),
         sh: p.buffs.shield, el: p.buffs.elixirUntil > t ? 1 : 0, wc: p.buffs.warcryUntil > t ? 1 : 0,
@@ -1341,19 +1781,29 @@ export class GameSimulation {
         ds: p.dash ? (p.dash.kind === 'roll' ? 2 : 1) : 0,
         sn: p.spin ? 1 : 0,
         hs: p.buffs.hasteUntil > t ? 1 : 0,
+        sl: p.buffs.slowUntil > t ? 1 : 0,
         ev: p.tier,
         st: p.buffs.stealthUntil > t ? 1 : 0,
-        dr: this.phase === 'cleared' ? this.#doorOf(p) : -1,
+        dr: this.phase === 'cleared' ? p.doorVote ?? -1 : -1,
+        dh: this.phase === 'cleared' && p.doorVote >= 0 ? Math.min(1, r2((this.tick - p.doorSince) / Math.round((this.rules.simulation.doorHoldSeconds ?? 1) / this.dt))) : 0,
         ti: p.title,
+        pc: pendingPathChoices(this.data.classes[p.cls], p.paths, p.level, this.rules),
+        bl: p.blessings.length,
       })),
       allies: this.allies.map((a) => ({ id: a.id, o: a.owner, k: a.kind, x: r2(a.x), y: r2(a.y), f: r2(a.f), at: this.tick - a.swing < 6 ? 1 : 0, ttl: r2(a.until - t) })),
       enemies: this.enemies.map((e) => ({
-        id: e.id, ty: e.type, x: r2(e.x), y: r2(e.y), hp: e.hp, mhp: e.maxHp,
+        id: e.id, ty: e.type, x: r2(e.x), y: r2(e.y), hp: Math.ceil(e.hp), mhp: e.maxHp,
         sn: e.stunUntil > t ? 1 : 0, sl: e.slowUntil > t ? 1 : 0,
+        ...(e.elite ? { el: e.elite } : {}),
+        ...(enemyState(e) ? { st: enemyState(e) } : {}),
+        ...(e.state === 'windup' || e.state === 'charging' ? { ca: r2(Math.atan2(e.cdir.y, e.cdir.x)) } : {}),
+        ...(e.burn ? { bu: 1 } : {}),
+        ...(e.aggro ? {} : { z: 1 }),
       })),
-      boss: this.boss && !this.boss.dead ? { x: r2(this.boss.x), y: r2(this.boss.y), hp: this.boss.hp, mhp: this.boss.maxHp, ph: this.boss.phase, st: this.boss.state, sl: this.boss.slowUntil > t ? 1 : 0 } : null,
+      boss: this.boss && !this.boss.dead ? { bid: this.boss.bid, x: r2(this.boss.x), y: r2(this.boss.y), hp: Math.ceil(this.boss.hp), mhp: this.boss.maxHp, ph: this.boss.phase, st: this.boss.state, sl: this.boss.slowUntil > t ? 1 : 0, bu: this.boss.burn ? 1 : 0 } : null,
       proj: this.projectiles.map((p) => ({ id: p.id, k: p.kind, x: r2(p.x), y: r2(p.y), a: r2(Math.atan2(p.dy, p.dx)), ...(p.ev ? { ev: p.ev } : {}) })),
-      tele: this.effects.filter((e) => e.kind !== 'volley').map((e) => ({ k: e.kind, x: r2(e.x), y: r2(e.y), r: e.radius, in: r2((e.at - this.tick) * this.dt) })),
+      tele: this.effects.filter((e) => e.kind !== 'volley').map((e) => ({ k: e.kind, x: r2(e.x), y: r2(e.y), r: e.radius, in: r2((e.at - this.tick) * this.dt), ...(e.total ? { tt: e.total } : {}), ...(e.fx ? { c: e.fx } : {}) })),
+      ch: this.chests.map((c) => ({ id: c.id, x: r2(c.x), y: r2(c.y), k: c.kind, o: c.opened ? 1 : 0 })),
       fx,
     };
   }

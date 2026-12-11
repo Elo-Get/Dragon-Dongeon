@@ -28,8 +28,10 @@ export function botInput(snap, myId, rng = Math.random, room = null) {
     const doors = room?.doors ?? [];
     const mate = snap.players.find((p) => p.id !== myId && p.dr >= 0);
     const door = doors[mate ? mate.dr : 0];
-    const tx = (snap.rw ?? 20) - 0.6;
     const ty = door ? door.y + door.h / 2 : (snap.rh ?? 15) / 2;
+    // s'aligne d'abord sur le portail voulu (sans frôler les autres), puis entre
+    const aligned = Math.abs(me.y - ty) < 0.5;
+    const tx = (snap.rw ?? 20) - (aligned ? 0.6 : 3.2);
     const dx = tx - me.x;
     const dy = ty - me.y;
     const d = Math.hypot(dx, dy) || 1;

@@ -28,11 +28,10 @@
     </div>
   </section>
 
-  <!-- ================= Barre du haut (hub, et par-dessus la partie) ================= -->
+  <!-- ================= Barre du haut (hub et salon d'attente ; masquée en partie) ================= -->
   <header class="topbar">
     <h1 class="logo small">Dragon<span>&amp;</span>Dongeon</h1>
     <nav id="tabs">
-      <button id="btn-back-game" class="back-game">⚔ Retour au jeu</button>
       <button data-tab="play" class="active">Jouer</button>
       <button data-tab="character">Personnage</button>
       <button data-tab="merchant">Marchand</button>
@@ -47,7 +46,7 @@
 
   <!-- ================= Hub ================= -->
   <section id="screen-hub" class="screen">
-    <p class="ingame-note">Partie en cours : elle continue pendant que vous êtes ici. Boutique, forge et inventaire sont synchronisés avec la partie ; l'équipement se change en jeu (touche I).</p>
+    <p class="party-note" hidden>Vous êtes dans un groupe : l'onglet <b>Salon</b> vous y ramène. La partie démarre automatiquement quand le chef la lance.</p>
 
     <div class="tab active" id="tab-play">
       <h2>Choisissez votre classe</h2>
@@ -76,6 +75,8 @@
           <div class="row"><h3>Équipement</h3><select id="char-class"></select></div>
           <div id="char-stats"></div>
           <div id="char-equipment" class="equip"></div>
+          <h3 style="margin-top:16px">Voies d'évolution <small class="hint">(singularité)</small></h3>
+          <div id="char-paths" class="paths-grid"></div>
           <h3 style="margin-top:16px">Apparence</h3>
           <div id="char-skins" class="skins"></div>
         </div>
@@ -176,8 +177,9 @@
         <p>Code d'invitation : <span id="lobby-code" class="code"></span> <button id="btn-copy" class="link">copier</button></p>
         <ul id="lobby-members" class="members"></ul>
         <h3>Difficulté du donjon</h3>
-        <p class="hint">Elle change la probabilité des rangs de portail (E facile → S extrême). À chaque salle, 2 ou 3 portails s'ouvrent : le groupe choisit en se plaçant devant. La 5e salle est toujours celle du Gardien, d'autant plus fort et généreux que son portail est haut.</p>
+        <p class="hint">Elle change la probabilité des rangs de portail (E facile → S extrême). À chaque salle, 2 ou 3 portails s'ouvrent : le groupe choisit en restant 1 s devant. La 5e salle est toujours celle d'un boss, tiré selon le rang de son portail : plus il est haut, plus les boss rares, mythiques… ou pire, peuvent apparaître.</p>
         <div id="lobby-difficulty" class="difficulties"></div>
+        <p id="lobby-difficulty-note" class="hint"></p>
         <div class="row">
           <label>Ma classe <select id="lobby-class"></select></label>
           <button id="btn-ready">Je suis prêt</button>
@@ -200,13 +202,13 @@
       <canvas id="game-canvas"></canvas>
       <div id="hud-top">
         <span id="hud-room"></span>
-        <div id="hud-boss" hidden><span>Gardien des Braises</span><div class="bar"><div></div></div></div>
+        <div id="hud-boss" hidden><span class="bname"></span><small class="btitle"></small><div class="bar"><div></div></div></div>
         <span id="hud-ping"></span>
       </div>
       <div id="hud-party"></div>
-      <div id="hud-bottom">
-        <div class="hp"><div class="bar big"><div id="hud-hp"></div><div id="hud-shield"></div></div><span id="hud-hp-text"></span></div>
-        <div id="hud-skills" class="skills"></div>
+      <div id="hud-map">
+        <canvas id="minimap" width="440" height="300"></canvas>
+        <div id="hud-path"></div>
       </div>
       <div id="game-chat" hidden>
         <div id="game-chat-log" class="chat-log"></div>
@@ -216,6 +218,16 @@
       <div id="game-inventory" class="overlay" hidden></div>
       <div id="game-menu" class="overlay menu" hidden></div>
       <div id="game-score" class="overlay score" hidden></div>
+      <div id="path-choice" class="overlay paths" hidden></div>
+    </div>
+    <div id="hud-bottom">
+      <div class="hp">
+        <div class="bar big"><div id="hud-hp"></div><div id="hud-shield"></div></div>
+        <span id="hud-hp-text"></span>
+        <span id="hud-buffs"></span>
+        <button id="btn-path" class="primary small" hidden>★ Choisir une voie</button>
+      </div>
+      <div id="hud-skills" class="skills"></div>
       <div id="game-help"></div>
     </div>
   </section>

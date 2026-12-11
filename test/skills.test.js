@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { data, makeSim } from './helpers.js';
+import { data, makeSim, enterDoor } from './helpers.js';
 import { upgradeRanks, canUpgrade, maxRankAt, pointsAvailable, skillBySlot, skillValue, autoRanks, emptyRanks } from '../src/game/skills.js';
 import { newPlayerDoc, applyRewards, upgradeSkill, setSkin, publicProfile } from '../src/game/player.js';
 import { playerStats, computeDamage } from '../src/game/stats.js';
@@ -80,8 +80,7 @@ test('butin équipable : choisi en partie, porté à partir de la salle suivante
   assert.equal(p.pendingEquip.weapon, 'epee-runique');
   for (const e of sim.enemies) e.hp = 0;
   sim.step();
-  p.x = sim.room.width - 1.5; p.y = sim.room.door.y + 1;
-  const events = sim.step();
+  const events = enterDoor(sim, 0, p);
   assert.equal(sim.roomIndex, 1);
   assert.equal(p.equipment.weapon, 'epee-runique');
   assert.equal(p.stats.attack, before + 11 - 5);

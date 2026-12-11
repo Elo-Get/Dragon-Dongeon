@@ -25,13 +25,18 @@
 | EF-19 | Session révocable, jeton refusé en < 1 s | `redis/sessions.js`, `AuthService.authenticate` | bout en bout : socket coupée en 4 ms, jeton refusé en 5 ms |
 | EF-20 | Présence et refus de la double connexion | `SessionStore.claimPresence` | bout en bout (2e connexion refusée, 409) |
 | EF-21 | Limitation partagée : 5 messages / 10 s, 30 entrées / s | `redis/rateLimit.js` (Lua) | `anticheat.test.js` |
+| Ext. | Bestiaire : 5 biomes, 31 monstres à comportements, meutes et réveil, élites à affixes | `data/enemies.json`, `game/dungeon.js#composeRoom`, `simulation.js` (comportements) | `dungeon.test.js` (biomes, composition par rang, élites) |
+| Ext. | 11 boss sur 5 raretés, tirage selon le rang du portail | `dungeon.js#pickBoss`, `simulation.js#updateBoss`, `public/js/bestiary.js` | `dungeon.test.js` (distribution des raretés), `simulation.test.js` |
+| Ext. | Coffres, mimiques, bénédictions | `simulation.js#updateChests/#openChest`, `rules.json` (`chests`, `blessings`) | `dungeon.test.js` ; parcours navigateur |
+| Ext. | Singularité : voies d'évolution, reliques, bonus passifs | `game/mods.js`, `player.js#choosePath`, `POST /api/character/path` | tests de simulation ; parcours navigateur |
+| Ext. | Minimap sans dévoiler les portails, caméra, HUD sous la carte | `public/js/game.js#drawMinimap/updateCamera` | parcours navigateur (Playwright) |
 
 ## Exigences non fonctionnelles
 
 | ID | Critère | Code / outil | Résultat |
 |---|---|---|---|
 | ENF-01 | 60 images/s | `public/js/game.js` (requestAnimationFrame, décor pré-rendu) | rendu léger : décor dessiné une fois par salle |
-| ENF-02 | Tick 20 Hz, salle de 4 joueurs < 5 ms | `scripts/bench-tick.js` | p99 0,103 ms |
+| ENF-02 | Tick 20 Hz, salle de 4 joueurs < 5 ms | `scripts/bench-tick.js` | p99 0,139 ms |
 | ENF-03 | RTT < 100 ms, jouable à 150 ms | interpolation à 100 ms côté client ; `loadtest-realtime.js` | p95 3,5 ms en local ; voir `resultats.md` pour le test à 150 ms |
 | ENF-04 | 50 groupes de 4 avec bots, CPU < 70 % | `scripts/loadtest-realtime.js` | CPU moyen 44,5 %, max 57 % |
 | ENF-05 | REST p95 < 100 ms, 200 clients | `scripts/loadtest-rest.js` | profil p97,5 66 ms ; sauvegarde p97,5 81 ms |
@@ -42,7 +47,7 @@
 | ENF-10 | bcrypt, JWT à durée limitée, jeton vérifié à la connexion Socket.IO | `authService.js`, `io.use(...)` | bout en bout |
 | ENF-11 | Serveur autoritaire, vitesse vérifiée, fréquence limitée | `simulation.js`, `validateInput`, `rateLimit.js` | `anticheat.test.js` |
 | ENF-12 | Toutes les entrées validées | `services/validation.js` (zod, `.strict()`) | `anticheat.test.js` |
-| ENF-13 | 30 tests automatisés | `test/*.test.js` | **85 tests**, tous réussis |
+| ENF-13 | 30 tests automatisés | `test/*.test.js` | **88 tests**, tous réussis |
 | ENF-14 | Journaux structurés, joueurs connectés, durée des ticks | `util/logger.js` (pino JSON), `GET /metrics` | — |
 | ENF-15 | README, schémas, résultats chiffrés | `README.md`, `docs/` | — |
 | ENF-16 | Session < 1 ms, rang < 2 ms (p95) | `scripts/bench-redis.js` | session 0,053 ms, rang 0,054 ms |

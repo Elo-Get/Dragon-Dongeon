@@ -1,38 +1,269 @@
 {
   "types": {
-    "brulegriffe": { "name": "Brûlegriffe", "behavior": "melee", "pv": 40, "attaque": 12, "defense": 3, "range": 1.2, "cadence": 1.2, "xp": 15, "or": 5, "speed": 3, "radius": 0.4 },
-    "archerCendre": { "name": "Archer cendré", "behavior": "ranged", "pv": 30, "attaque": 10, "defense": 1, "range": 6, "cadence": 2, "xp": 20, "or": 7, "speed": 2.6, "radius": 0.38, "keepMin": 4, "keepMax": 6, "projectileSpeed": 8 },
-    "pretreCendres": { "name": "Prêtre des cendres", "behavior": "support", "pv": 35, "attaque": 6, "defense": 2, "range": 5, "cadence": 3, "xp": 25, "or": 10, "speed": 2.2, "radius": 0.38, "healRatio": 0.15, "projectileSpeed": 7 }
+    "brulegriffe": { "name": "Brûlegriffe", "biome": "cendres", "family": "hound", "palette": ["#c2410c", "#7c2207", "#ffd27a"], "behavior": "melee", "minRank": "E", "cost": 2, "weight": 5, "pv": 40, "attaque": 12, "defense": 3, "range": 1.2, "cadence": 1.2, "xp": 15, "or": 5, "speed": 3, "radius": 0.4 },
+    "archerCendre": { "name": "Archer cendré", "biome": "cendres", "family": "skeleton", "palette": ["#e6e0cf", "#3a3a40", "#ff9a4a"], "behavior": "ranged", "minRank": "E", "cost": 2, "weight": 4, "pv": 30, "attaque": 10, "defense": 1, "range": 6, "cadence": 2, "xp": 20, "or": 7, "speed": 2.6, "radius": 0.38, "keepMin": 4, "keepMax": 6, "projectileSpeed": 8, "proj": "ash" },
+    "pretreCendres": { "name": "Prêtre des cendres", "biome": "cendres", "family": "priest", "palette": ["#5b2a86", "#3c1a5c", "#c89bff"], "behavior": "support", "minRank": "E", "cost": 3, "weight": 2, "pv": 35, "attaque": 6, "defense": 2, "range": 5, "cadence": 3, "xp": 25, "or": 10, "speed": 2.2, "radius": 0.38, "healRatio": 0.15, "projectileSpeed": 7, "proj": "holy" },
+    "diablotin": { "name": "Diablotin", "biome": "cendres", "family": "imp", "palette": ["#e53935", "#5a0f0f", "#ffd27a"], "behavior": "blinker", "minRank": "D", "cost": 2, "weight": 3, "pv": 34, "attaque": 13, "defense": 2, "range": 1.1, "cadence": 1, "xp": 22, "or": 8, "speed": 3.4, "radius": 0.32, "blinkEvery": 4.5, "blinkRange": 6 },
+    "braisillon": { "name": "Braisillon", "biome": "cendres", "family": "slime", "palette": ["#ff6a1f", "#8e1f17", "#ffe066"], "behavior": "bomber", "minRank": "C", "cost": 2, "weight": 3, "pv": 26, "attaque": 18, "defense": 0, "range": 1.1, "cadence": 1, "xp": 14, "or": 4, "speed": 3.6, "radius": 0.34, "fuse": 0.7, "blastRadius": 1.6, "blastMult": 1.4 },
+    "golemMagma": { "name": "Golem de magma", "biome": "cendres", "family": "golem", "palette": ["#3a2420", "#1a0f0d", "#ff8a3d"], "behavior": "charger", "minRank": "B", "cost": 6, "weight": 2, "pv": 140, "attaque": 20, "defense": 8, "range": 1.4, "cadence": 1.6, "xp": 60, "or": 25, "speed": 1.9, "radius": 0.7, "chargeEvery": 6, "chargeSpeed": 8, "windup": 0.7 },
+
+    "chauveSouris": { "name": "Chauve-souris sanguine", "biome": "crypte", "family": "bat", "palette": ["#4a2a5a", "#1d0f26", "#ff2e63"], "behavior": "melee", "minRank": "E", "cost": 1, "weight": 4, "pv": 18, "attaque": 7, "defense": 0, "range": 0.9, "cadence": 0.9, "xp": 8, "or": 3, "speed": 4.4, "radius": 0.28 },
+    "squeletteLame": { "name": "Squelette lame", "biome": "crypte", "family": "skeleton", "palette": ["#dcd6c6", "#2a3040", "#7cc4ff"], "sword": true, "behavior": "melee", "minRank": "E", "cost": 2, "weight": 5, "pv": 42, "attaque": 11, "defense": 4, "range": 1.2, "cadence": 1.2, "xp": 16, "or": 6, "speed": 2.8, "radius": 0.38 },
+    "archerOs": { "name": "Archer d'os", "biome": "crypte", "family": "skeleton", "palette": ["#cfd6dd", "#1f2a3a", "#3ea6ff"], "behavior": "ranged", "minRank": "E", "cost": 2, "weight": 3, "pv": 30, "attaque": 11, "defense": 1, "range": 6.5, "cadence": 2, "xp": 20, "or": 7, "speed": 2.6, "radius": 0.38, "keepMin": 4, "keepMax": 6.5, "projectileSpeed": 9, "proj": "bone" },
+    "spectre": { "name": "Spectre hurlant", "biome": "crypte", "family": "wraith", "palette": ["#9fd0ff", "#1f3340", "#e3f2ff"], "behavior": "caster", "minRank": "D", "cost": 3, "weight": 3, "pv": 38, "attaque": 14, "defense": 1, "range": 7, "cadence": 3.2, "xp": 28, "or": 10, "speed": 2.4, "radius": 0.38, "castRadius": 1.4, "castDelay": 1.1 },
+    "necrolyte": { "name": "Nécrolyte", "biome": "crypte", "family": "priest", "palette": ["#1a2a20", "#0b1410", "#5fe08a"], "behavior": "summoner", "minRank": "C", "cost": 4, "weight": 2, "pv": 50, "attaque": 8, "defense": 2, "range": 6, "cadence": 7, "xp": 35, "or": 14, "speed": 2.2, "radius": 0.38, "summonType": "squeletteLame", "summonMax": 3 },
+    "chevalierMort": { "name": "Chevalier de la mort", "biome": "crypte", "family": "knight", "palette": ["#2a3040", "#10141c", "#7cc4ff"], "behavior": "charger", "minRank": "B", "cost": 5, "weight": 2, "pv": 120, "attaque": 18, "defense": 9, "range": 1.4, "cadence": 1.3, "xp": 55, "or": 22, "speed": 2.4, "radius": 0.5, "chargeEvery": 5, "chargeSpeed": 9, "windup": 0.6 },
+
+    "gelee": { "name": "Gelée des marais", "biome": "marais", "family": "slime", "palette": ["#5fbf4a", "#2b5a22", "#d9ffb0"], "behavior": "melee", "minRank": "E", "cost": 2, "weight": 4, "pv": 60, "attaque": 9, "defense": 1, "range": 1.1, "cadence": 1.4, "xp": 14, "or": 5, "speed": 1.8, "radius": 0.45 },
+    "araignee": { "name": "Araignée bondissante", "biome": "marais", "family": "spider", "palette": ["#3a2a1a", "#1a120a", "#ff5252"], "behavior": "melee", "minRank": "E", "cost": 1, "weight": 4, "pv": 26, "attaque": 9, "defense": 1, "range": 1, "cadence": 1, "xp": 12, "or": 4, "speed": 4.2, "radius": 0.34 },
+    "tisseuse": { "name": "Tisseuse", "biome": "marais", "family": "spider", "palette": ["#4a3a6a", "#1d1530", "#e3d4ff"], "behavior": "ranged", "minRank": "D", "cost": 2, "weight": 3, "pv": 34, "attaque": 8, "defense": 1, "range": 6, "cadence": 2.2, "xp": 20, "or": 8, "speed": 2.8, "radius": 0.38, "keepMin": 3.5, "keepMax": 6, "projectileSpeed": 7, "proj": "web", "slowOnHit": 0.35 },
+    "sporeux": { "name": "Sporeux", "biome": "marais", "family": "mushroom", "palette": ["#b8322a", "#f2e6d0", "#9be36b"], "behavior": "bomber", "minRank": "D", "cost": 2, "weight": 3, "pv": 30, "attaque": 16, "defense": 0, "range": 1.1, "cadence": 1, "xp": 15, "or": 5, "speed": 3, "radius": 0.36, "fuse": 0.8, "blastRadius": 1.8, "blastMult": 1.3 },
+    "chamane": { "name": "Chamane des tourbières", "biome": "marais", "family": "priest", "palette": ["#2f5d2c", "#14260f", "#9be36b"], "behavior": "support", "minRank": "C", "cost": 3, "weight": 2, "pv": 44, "attaque": 8, "defense": 2, "range": 5.5, "cadence": 2.6, "xp": 30, "or": 12, "speed": 2.3, "radius": 0.38, "healRatio": 0.18, "projectileSpeed": 7, "proj": "spore" },
+    "troll": { "name": "Troll des marais", "biome": "marais", "family": "brute", "palette": ["#4f7a5a", "#24382a", "#d9ffb0"], "behavior": "melee", "minRank": "B", "cost": 6, "weight": 2, "pv": 160, "attaque": 19, "defense": 5, "range": 1.5, "cadence": 1.5, "xp": 60, "or": 24, "speed": 2.2, "radius": 0.62, "regen": 0.02 },
+
+    "orcGuerrier": { "name": "Guerrier orc", "biome": "forteresse", "family": "brute", "palette": ["#6b8a3a", "#3a2a1a", "#c9ced9"], "behavior": "melee", "minRank": "E", "cost": 3, "weight": 5, "pv": 70, "attaque": 14, "defense": 4, "range": 1.3, "cadence": 1.3, "xp": 22, "or": 9, "speed": 2.8, "radius": 0.45 },
+    "arbaletrier": { "name": "Arbalétrier noir", "biome": "forteresse", "family": "knight", "palette": ["#4a4a58", "#1c1c24", "#ffb02e"], "crossbow": true, "behavior": "ranged", "minRank": "D", "cost": 3, "weight": 3, "pv": 46, "attaque": 15, "defense": 5, "range": 7, "cadence": 2.4, "xp": 25, "or": 10, "speed": 2.4, "radius": 0.4, "keepMin": 5, "keepMax": 7, "projectileSpeed": 11, "proj": "bolt" },
+    "chienGuerre": { "name": "Chien de guerre", "biome": "forteresse", "family": "hound", "palette": ["#6b5a4a", "#2a2018", "#ff5252"], "behavior": "melee", "minRank": "E", "cost": 2, "weight": 3, "pv": 45, "attaque": 13, "defense": 2, "range": 1.1, "cadence": 1, "xp": 16, "or": 6, "speed": 3.8, "radius": 0.4 },
+    "chamanOrc": { "name": "Chaman orc", "biome": "forteresse", "family": "priest", "palette": ["#8a3a1a", "#3a1a0a", "#ff8a3d"], "behavior": "caster", "minRank": "D", "cost": 3, "weight": 3, "pv": 50, "attaque": 15, "defense": 2, "range": 7, "cadence": 3, "xp": 28, "or": 11, "speed": 2.3, "radius": 0.38, "castRadius": 1.5, "castDelay": 1.1 },
+    "chefOrc": { "name": "Chef de clan orc", "biome": "forteresse", "family": "brute", "palette": ["#7a9a3a", "#3a1a0a", "#ff2e63"], "behavior": "charger", "minRank": "C", "cost": 6, "weight": 2, "pv": 170, "attaque": 22, "defense": 7, "range": 1.5, "cadence": 1.4, "xp": 70, "or": 30, "speed": 2.6, "radius": 0.65, "chargeEvery": 6, "chargeSpeed": 8.5, "windup": 0.6 },
+    "golemPierre": { "name": "Golem de pierre", "biome": "forteresse", "family": "golem", "palette": ["#6b7385", "#2a2d36", "#3ea6ff"], "behavior": "melee", "minRank": "B", "cost": 7, "weight": 2, "pv": 220, "attaque": 20, "defense": 12, "range": 1.5, "cadence": 1.8, "xp": 75, "or": 30, "speed": 1.6, "radius": 0.75 },
+
+    "essaimVide": { "name": "Essaim du vide", "biome": "abysse", "family": "bat", "palette": ["#2a1257", "#0b0820", "#b26bff"], "behavior": "melee", "minRank": "E", "cost": 1, "weight": 4, "pv": 24, "attaque": 10, "defense": 0, "range": 0.9, "cadence": 0.8, "xp": 12, "or": 4, "speed": 4.8, "radius": 0.28 },
+    "rodeurVide": { "name": "Rôdeur du vide", "biome": "abysse", "family": "wraith", "palette": ["#2a1257", "#0b0820", "#ff2e63"], "behavior": "blinker", "minRank": "D", "cost": 4, "weight": 3, "pv": 60, "attaque": 20, "defense": 3, "range": 1.3, "cadence": 1.1, "xp": 38, "or": 15, "speed": 3.4, "radius": 0.38, "blinkEvery": 4, "blinkRange": 7 },
+    "oeilAbyssal": { "name": "Œil abyssal", "biome": "abysse", "family": "eye", "palette": ["#3a1a5c", "#150c26", "#ff2e63"], "behavior": "caster", "minRank": "D", "cost": 4, "weight": 3, "pv": 60, "attaque": 18, "defense": 3, "range": 8, "cadence": 2.8, "xp": 40, "or": 16, "speed": 2, "radius": 0.45, "castRadius": 1.6, "castDelay": 1 },
+    "veilleur": { "name": "Veilleur du néant", "biome": "abysse", "family": "eye", "palette": ["#1f3340", "#0b0820", "#33d6a6"], "behavior": "ranged", "minRank": "C", "cost": 4, "weight": 3, "pv": 55, "attaque": 17, "defense": 2, "range": 8, "cadence": 1.8, "xp": 36, "or": 14, "speed": 2.2, "radius": 0.45, "keepMin": 5, "keepMax": 8, "projectileSpeed": 9, "proj": "void" },
+    "pretreVide": { "name": "Prêtre du vide", "biome": "abysse", "family": "priest", "palette": ["#150c26", "#0b0820", "#b26bff"], "behavior": "summoner", "minRank": "C", "cost": 5, "weight": 2, "pv": 70, "attaque": 10, "defense": 3, "range": 6, "cadence": 6, "xp": 45, "or": 18, "speed": 2.2, "radius": 0.4, "summonType": "essaimVide", "summonMax": 4 },
+    "colosseVide": { "name": "Colosse du vide", "biome": "abysse", "family": "golem", "palette": ["#1d1530", "#0b0820", "#b26bff"], "behavior": "charger", "minRank": "B", "cost": 8, "weight": 2, "pv": 260, "attaque": 26, "defense": 12, "range": 1.6, "cadence": 1.6, "xp": 100, "or": 40, "speed": 2, "radius": 0.8, "chargeEvery": 5.5, "chargeSpeed": 9, "windup": 0.7 },
+
+    "mimique": { "name": "Mimique", "biome": null, "family": "mimic", "palette": ["#8a5a2b", "#3a2410", "#ffd27a"], "behavior": "melee", "minRank": "E", "cost": 0, "weight": 0, "pv": 150, "attaque": 22, "defense": 6, "range": 1.3, "cadence": 1.1, "xp": 80, "or": 60, "speed": 3.2, "radius": 0.45 }
   },
-  "rooms": [
-    { "brulegriffe": 4, "archerCendre": 2, "pretreCendres": 0 },
-    { "brulegriffe": 4, "archerCendre": 3, "pretreCendres": 1 },
-    { "brulegriffe": 4, "archerCendre": 4, "pretreCendres": 2 },
-    { "brulegriffe": 5, "archerCendre": 4, "pretreCendres": 3 }
-  ],
+  "biomes": {
+    "cendres": { "name": "Cavernes de cendre", "minRank": "E", "weight": 4, "floor": ["#1b1530", "#2a1f3d"], "wall": "#6f4fd8", "block": ["#4b3a86", "#2a1f52"], "spark": "#ff8a3d" },
+    "crypte": { "name": "Crypte oubliée", "minRank": "E", "weight": 4, "floor": ["#161c2a", "#222a3d"], "wall": "#3ea6ff", "block": ["#3a4a6a", "#1f2a40"], "spark": "#7cc4ff" },
+    "marais": { "name": "Marais putride", "minRank": "D", "weight": 3, "floor": ["#13201a", "#1d2f24"], "wall": "#33d6a6", "block": ["#2f5d2c", "#1a3320"], "spark": "#9be36b" },
+    "forteresse": { "name": "Forteresse orque", "minRank": "C", "weight": 3, "floor": ["#241c18", "#33281f"], "wall": "#ffb02e", "block": ["#5a4a3a", "#33281f"], "spark": "#ffb02e" },
+    "abysse": { "name": "Abysse du néant", "minRank": "A", "weight": 3, "floor": ["#0d0818", "#170d2a"], "wall": "#ff2e63", "block": ["#2a1257", "#150c26"], "spark": "#b26bff" }
+  },
+  "budget": [14, 17, 20, 23],
+  "aggroRange": 9,
+  "packRadius": 2.2,
   "roomFactor": { "perRoom": 0.3 },
-  "boss": {
-    "name": "Gardien des Braises",
-    "pv": 800,
-    "attaque": 25,
-    "defense": 8,
-    "radius": 0.9,
-    "speed": 2.2,
-    "xp": 300,
-    "or": 200,
-    "phase2Threshold": 0.5,
-    "phase2SpeedBonus": 0.3,
-    "summonFactorRoom": 4,
-    "phases": {
-      "1": [
-        { "id": "charge", "multiplier": 1, "interval": 5, "chargeSpeed": 9, "maxDuration": 1.2, "hitRange": 1.4 },
-        { "id": "salve", "multiplier": 0.6, "interval": 4, "projectiles": 3, "spread": 30, "speed": 7, "range": 12 }
-      ],
-      "2": [
-        { "id": "charge", "multiplier": 1, "interval": 4, "chargeSpeed": 11.7, "maxDuration": 1.2, "hitRange": 1.4 },
-        { "id": "nova", "multiplier": 1.5, "interval": 8, "telegraph": 1.5, "radius": 3.5 },
-        { "id": "invocation", "interval": 15, "count": 2, "type": "brulegriffe" }
-      ]
+  "elites": {
+    "chance": { "E": 0, "D": 0.05, "C": 0.09, "B": 0.13, "A": 0.18, "S": 0.25 },
+    "hpMult": 2.4,
+    "attackMult": 1.3,
+    "rewardMult": 3,
+    "radiusMult": 1.2,
+    "chestChance": 0.4,
+    "affixes": {
+      "enrage": { "name": "Enragé", "speed": 1.35, "cadence": 0.7 },
+      "blinde": { "name": "Blindé", "defense": 8, "hp": 1.3 },
+      "vampire": { "name": "Vampirique", "lifesteal": 0.6 },
+      "explosif": { "name": "Explosif", "deathBlast": 1.8, "blastMult": 1.2 },
+      "glacial": { "name": "Glacial", "slowOnHit": 0.35 }
+    }
+  },
+  "bossRarities": {
+    "order": ["commun", "rare", "epique", "mythique", "legendaire"],
+    "names": { "commun": "Boss", "rare": "Boss rare", "epique": "Boss épique", "mythique": "Boss MYTHIQUE", "legendaire": "CALAMITÉ" },
+    "colors": { "commun": "#9aa3c7", "rare": "#3ea6ff", "epique": "#b26bff", "mythique": "#ff2e63", "legendaire": "#ffd700" },
+    "weights": {
+      "E": { "commun": 100, "rare": 10, "epique": 1.5, "mythique": 0.2, "legendaire": 0 },
+      "D": { "commun": 90, "rare": 18, "epique": 3, "mythique": 0.4, "legendaire": 0 },
+      "C": { "commun": 70, "rare": 25, "epique": 6, "mythique": 1, "legendaire": 0.05 },
+      "B": { "commun": 50, "rare": 30, "epique": 14, "mythique": 2.5, "legendaire": 0.15 },
+      "A": { "commun": 35, "rare": 32, "epique": 22, "mythique": 6, "legendaire": 0.4 },
+      "S": { "commun": 20, "rare": 30, "epique": 30, "mythique": 12, "legendaire": 1.2 }
+    },
+    "loot": {
+      "commun": { "rolls": 0, "rare": 1, "relic": 0.1 },
+      "rare": { "rolls": 1, "rare": 1.4, "relic": 0.25 },
+      "epique": { "rolls": 1, "rare": 2, "relic": 0.5 },
+      "mythique": { "rolls": 2, "rare": 3, "relic": 1, "relicMin": "epique" },
+      "legendaire": { "rolls": 3, "rare": 5, "relic": 1, "relicMin": "mythique" }
+    }
+  },
+  "bosses": {
+    "gardien": {
+      "name": "Gardien des Braises", "title": "Colosse de lave", "rarity": "commun", "minRank": "E", "weight": 3, "sprite": "colosse", "palette": ["#3a2420", "#1a0f0d", "#ff8a3d"],
+      "pv": 800, "attaque": 25, "defense": 8, "radius": 0.9, "speed": 2.2, "xp": 300, "or": 200,
+      "phase2Threshold": 0.5, "phase2SpeedBonus": 0.3, "summonFactorRoom": 4,
+      "phases": {
+        "1": [
+          { "id": "charge", "multiplier": 1, "interval": 5, "first": 2, "chargeSpeed": 9, "maxDuration": 1.2, "hitRange": 1.4 },
+          { "id": "salve", "multiplier": 0.6, "interval": 4, "first": 3, "projectiles": 3, "spread": 30, "speed": 7, "range": 12, "proj": "ember" }
+        ],
+        "2": [
+          { "id": "charge", "multiplier": 1, "interval": 4, "first": 1, "chargeSpeed": 11.7, "maxDuration": 1.2, "hitRange": 1.4 },
+          { "id": "nova", "multiplier": 1.5, "interval": 8, "first": 3, "telegraph": 1.5, "radius": 3.5 },
+          { "id": "invocation", "interval": 15, "first": 2, "count": 2, "type": "brulegriffe" }
+        ]
+      }
+    },
+    "reineTisseuse": {
+      "name": "Reine Tisseuse", "title": "Mère de la couvée", "rarity": "commun", "minRank": "E", "weight": 3, "sprite": "spider", "palette": ["#2a1a2a", "#120812", "#ff2e63"],
+      "pv": 720, "attaque": 22, "defense": 6, "radius": 0.95, "speed": 2.6, "xp": 300, "or": 200,
+      "phase2Threshold": 0.5, "phase2SpeedBonus": 0.25, "summonFactorRoom": 3,
+      "phases": {
+        "1": [
+          { "id": "salve", "multiplier": 0.5, "interval": 3.5, "first": 2, "projectiles": 5, "spread": 60, "speed": 7, "range": 11, "proj": "web", "slow": 0.4 },
+          { "id": "invocation", "interval": 10, "first": 4, "count": 3, "type": "araignee" }
+        ],
+        "2": [
+          { "id": "ring", "multiplier": 0.5, "interval": 5, "first": 1, "projectiles": 14, "speed": 6, "range": 12, "proj": "web", "slow": 0.4 },
+          { "id": "charge", "multiplier": 1, "interval": 6, "first": 3, "chargeSpeed": 11, "maxDuration": 1, "hitRange": 1.5 },
+          { "id": "invocation", "interval": 9, "first": 2, "count": 3, "type": "araignee" }
+        ]
+      }
+    },
+    "kargal": {
+      "name": "Kargal le Brise-Os", "title": "Chef de guerre orc", "rarity": "commun", "minRank": "D", "weight": 3, "sprite": "brute", "palette": ["#7a9a3a", "#3a1a0a", "#ff2e63"],
+      "pv": 900, "attaque": 28, "defense": 9, "radius": 0.95, "speed": 2.5, "xp": 330, "or": 220,
+      "phase2Threshold": 0.45, "phase2SpeedBonus": 0.4, "summonFactorRoom": 3,
+      "phases": {
+        "1": [
+          { "id": "charge", "multiplier": 1.1, "interval": 5, "first": 2, "chargeSpeed": 9.5, "maxDuration": 1.2, "hitRange": 1.5 },
+          { "id": "nova", "multiplier": 1.2, "interval": 7, "first": 4, "telegraph": 1.2, "radius": 3 }
+        ],
+        "2": [
+          { "id": "charge", "multiplier": 1.2, "interval": 3.5, "first": 1, "chargeSpeed": 12, "maxDuration": 1.1, "hitRange": 1.5 },
+          { "id": "nova", "multiplier": 1.4, "interval": 6, "first": 3, "telegraph": 1.1, "radius": 3.6 },
+          { "id": "invocation", "interval": 14, "first": 2, "count": 2, "type": "orcGuerrier" }
+        ]
+      }
+    },
+    "grandMimique": {
+      "name": "Grand Mimique", "title": "Coffre affamé", "rarity": "rare", "minRank": "E", "weight": 2, "sprite": "mimic", "palette": ["#d9a334", "#5a3a10", "#ffe066"],
+      "pv": 850, "attaque": 26, "defense": 10, "radius": 0.9, "speed": 3, "xp": 380, "or": 600,
+      "phase2Threshold": 0.5, "phase2SpeedBonus": 0.35, "summonFactorRoom": 3,
+      "phases": {
+        "1": [
+          { "id": "charge", "multiplier": 1, "interval": 4.5, "first": 2, "chargeSpeed": 10, "maxDuration": 1, "hitRange": 1.4 },
+          { "id": "salve", "multiplier": 0.5, "interval": 3.5, "first": 3, "projectiles": 7, "spread": 70, "speed": 7, "range": 10, "proj": "coin" }
+        ],
+        "2": [
+          { "id": "ring", "multiplier": 0.5, "interval": 4, "first": 1, "projectiles": 16, "speed": 6.5, "range": 11, "proj": "coin" },
+          { "id": "charge", "multiplier": 1.1, "interval": 3.5, "first": 2, "chargeSpeed": 12, "maxDuration": 1, "hitRange": 1.4 },
+          { "id": "invocation", "interval": 12, "first": 4, "count": 1, "type": "mimique" }
+        ]
+      }
+    },
+    "chevalierEcarlate": {
+      "name": "Le Chevalier Écarlate", "title": "Garde du trône vide", "rarity": "rare", "minRank": "D", "weight": 3, "sprite": "knight", "palette": ["#8e1f17", "#2a0a0a", "#ff2e63"],
+      "pv": 950, "attaque": 30, "defense": 12, "radius": 0.75, "speed": 3.2, "xp": 420, "or": 280,
+      "phase2Threshold": 0.5, "phase2SpeedBonus": 0.3, "summonFactorRoom": 3,
+      "phases": {
+        "1": [
+          { "id": "blink", "multiplier": 1.3, "interval": 4.5, "first": 2, "telegraph": 0.55, "radius": 2.2 },
+          { "id": "charge", "multiplier": 1, "interval": 6, "first": 4, "chargeSpeed": 12, "maxDuration": 0.9, "hitRange": 1.4 }
+        ],
+        "2": [
+          { "id": "blink", "multiplier": 1.4, "interval": 2.8, "first": 1, "telegraph": 0.45, "radius": 2.4 },
+          { "id": "ring", "multiplier": 0.6, "interval": 6, "first": 3, "projectiles": 12, "speed": 8, "range": 11, "proj": "blood" },
+          { "id": "charge", "multiplier": 1.1, "interval": 5, "first": 4, "chargeSpeed": 13, "maxDuration": 0.9, "hitRange": 1.4 }
+        ]
+      }
+    },
+    "licheGivre": {
+      "name": "Liche du Givre éternel", "title": "Seigneur de la crypte", "rarity": "rare", "minRank": "C", "weight": 3, "sprite": "lich", "palette": ["#9fd0ff", "#1f3340", "#e3f2ff"],
+      "pv": 850, "attaque": 27, "defense": 6, "radius": 0.8, "speed": 2.2, "xp": 420, "or": 280,
+      "phase2Threshold": 0.5, "phase2SpeedBonus": 0.2, "summonFactorRoom": 3,
+      "phases": {
+        "1": [
+          { "id": "meteors", "multiplier": 1, "interval": 5, "first": 2, "count": 3, "radius": 1.4, "delay": 1.2, "fx": "ice" },
+          { "id": "ring", "multiplier": 0.55, "interval": 4.5, "first": 3, "projectiles": 10, "speed": 6.5, "range": 12, "proj": "frost", "slow": 0.3 },
+          { "id": "invocation", "interval": 13, "first": 6, "count": 2, "type": "squeletteLame" }
+        ],
+        "2": [
+          { "id": "spiral", "multiplier": 0.45, "interval": 8, "first": 1, "duration": 3, "rate": 10, "arms": 3, "speed": 6, "range": 12, "turn": 2.2, "proj": "frost", "slow": 0.3 },
+          { "id": "meteors", "multiplier": 1.1, "interval": 6, "first": 4, "count": 5, "radius": 1.5, "delay": 1.1, "fx": "ice" },
+          { "id": "invocation", "interval": 12, "first": 3, "count": 3, "type": "squeletteLame" }
+        ]
+      }
+    },
+    "oeilAbime": {
+      "name": "L'Œil de l'Abîme", "title": "Celui qui observe", "rarity": "epique", "minRank": "C", "weight": 3, "sprite": "eye", "palette": ["#3a1a5c", "#150c26", "#ff2e63"],
+      "pv": 1000, "attaque": 30, "defense": 8, "radius": 1, "speed": 1.8, "xp": 550, "or": 400,
+      "phase2Threshold": 0.5, "phase2SpeedBonus": 0.2, "summonFactorRoom": 3,
+      "phases": {
+        "1": [
+          { "id": "spiral", "multiplier": 0.45, "interval": 7, "first": 2, "duration": 2.5, "rate": 9, "arms": 2, "speed": 6.5, "range": 12, "turn": 1.8, "proj": "void" },
+          { "id": "salve", "multiplier": 0.6, "interval": 3, "first": 4, "projectiles": 3, "spread": 20, "speed": 9, "range": 12, "proj": "void" }
+        ],
+        "2": [
+          { "id": "spiral", "multiplier": 0.5, "interval": 6, "first": 1, "duration": 3, "rate": 12, "arms": 4, "speed": 6.5, "range": 12, "turn": -2.2, "proj": "void" },
+          { "id": "meteors", "multiplier": 1.1, "interval": 6, "first": 3, "count": 4, "radius": 1.5, "delay": 1.1, "fx": "void" },
+          { "id": "invocation", "interval": 14, "first": 5, "count": 2, "type": "oeilAbyssal" }
+        ]
+      }
+    },
+    "cerbere": {
+      "name": "Cerbère", "title": "Gardien des portes de l'enfer", "rarity": "epique", "minRank": "B", "weight": 3, "sprite": "hound", "palette": ["#2a1a1a", "#0b0505", "#ff5a1f"],
+      "pv": 1150, "attaque": 32, "defense": 9, "radius": 1, "speed": 3.2, "xp": 560, "or": 400,
+      "phase2Threshold": 0.5, "phase2SpeedBonus": 0.35, "summonFactorRoom": 4,
+      "phases": {
+        "1": [
+          { "id": "charge", "multiplier": 1.1, "interval": 4, "first": 2, "chargeSpeed": 12, "maxDuration": 1, "hitRange": 1.6 },
+          { "id": "salve", "multiplier": 0.6, "interval": 3.5, "first": 3, "projectiles": 5, "spread": 50, "speed": 8, "range": 11, "proj": "ember" }
+        ],
+        "2": [
+          { "id": "charge", "multiplier": 1.2, "interval": 2.6, "first": 1, "chargeSpeed": 14, "maxDuration": 0.9, "hitRange": 1.6 },
+          { "id": "nova", "multiplier": 1.4, "interval": 7, "first": 3, "telegraph": 1.1, "radius": 3.8 },
+          { "id": "invocation", "interval": 12, "first": 2, "count": 3, "type": "chienGuerre" }
+        ]
+      }
+    },
+    "colosseSouriant": {
+      "name": "Le Colosse Souriant", "title": "Statue du temple oublié", "rarity": "mythique", "minRank": "B", "weight": 2, "sprite": "statue", "palette": ["#c9c2a8", "#6b6350", "#ffe066"],
+      "pv": 1400, "attaque": 36, "defense": 14, "radius": 1.1, "speed": 1.6, "xp": 800, "or": 700,
+      "phase2Threshold": 0.5, "phase2SpeedBonus": 0.6, "summonFactorRoom": 4,
+      "phases": {
+        "1": [
+          { "id": "nova", "multiplier": 1.5, "interval": 6, "first": 2, "telegraph": 1.3, "radius": 4 },
+          { "id": "ring", "multiplier": 0.6, "interval": 4, "first": 3, "projectiles": 16, "speed": 6, "range": 13, "proj": "holy" },
+          { "id": "blink", "multiplier": 1.4, "interval": 7, "first": 5, "telegraph": 0.6, "radius": 2.6 }
+        ],
+        "2": [
+          { "id": "spiral", "multiplier": 0.5, "interval": 7, "first": 1, "duration": 3.5, "rate": 12, "arms": 4, "speed": 6.5, "range": 13, "turn": 2.6, "proj": "holy" },
+          { "id": "meteors", "multiplier": 1.3, "interval": 5, "first": 3, "count": 6, "radius": 1.6, "delay": 1.1, "fx": "holy" },
+          { "id": "blink", "multiplier": 1.5, "interval": 4, "first": 2, "telegraph": 0.5, "radius": 2.8 }
+        ]
+      }
+    },
+    "ignivore": {
+      "name": "Ignivore", "title": "Dragon-Roi des Cendres", "rarity": "mythique", "minRank": "A", "weight": 2, "sprite": "dragon", "palette": ["#8e1f17", "#3a0a0a", "#ffb02e"],
+      "pv": 1600, "attaque": 38, "defense": 12, "radius": 1.2, "speed": 2.6, "xp": 900, "or": 800,
+      "phase2Threshold": 0.5, "phase2SpeedBonus": 0.3, "summonFactorRoom": 4,
+      "phases": {
+        "1": [
+          { "id": "salve", "multiplier": 0.7, "interval": 3, "first": 2, "projectiles": 7, "spread": 70, "speed": 9, "range": 12, "proj": "ember" },
+          { "id": "meteors", "multiplier": 1.2, "interval": 6, "first": 4, "count": 4, "radius": 1.6, "delay": 1.2, "fx": "fire" },
+          { "id": "charge", "multiplier": 1.2, "interval": 7, "first": 6, "chargeSpeed": 12, "maxDuration": 1.1, "hitRange": 1.8 }
+        ],
+        "2": [
+          { "id": "spiral", "multiplier": 0.55, "interval": 7, "first": 1, "duration": 3, "rate": 14, "arms": 3, "speed": 7, "range": 13, "turn": 2.4, "proj": "ember" },
+          { "id": "meteors", "multiplier": 1.3, "interval": 4.5, "first": 3, "count": 7, "radius": 1.7, "delay": 1.1, "fx": "fire" },
+          { "id": "nova", "multiplier": 1.6, "interval": 9, "first": 5, "telegraph": 1.3, "radius": 4.2 }
+        ]
+      }
+    },
+    "monarqueDechu": {
+      "name": "Le Monarque Déchu", "title": "Souverain des ombres oubliées", "rarity": "legendaire", "minRank": "B", "weight": 1, "sprite": "monarch", "palette": ["#150c26", "#05030c", "#b26bff"],
+      "pv": 2000, "attaque": 42, "defense": 14, "radius": 0.85, "speed": 3.4, "xp": 1500, "or": 1500,
+      "phase2Threshold": 0.5, "phase2SpeedBonus": 0.3, "summonFactorRoom": 4,
+      "phases": {
+        "1": [
+          { "id": "blink", "multiplier": 1.5, "interval": 3.5, "first": 2, "telegraph": 0.5, "radius": 2.6 },
+          { "id": "ring", "multiplier": 0.6, "interval": 5, "first": 3, "projectiles": 18, "speed": 7, "range": 13, "proj": "void" },
+          { "id": "invocation", "interval": 12, "first": 4, "count": 2, "type": "chevalierMort" }
+        ],
+        "2": [
+          { "id": "spiral", "multiplier": 0.55, "interval": 7, "first": 1, "duration": 3.5, "rate": 16, "arms": 5, "speed": 7, "range": 13, "turn": -2.6, "proj": "void" },
+          { "id": "meteors", "multiplier": 1.4, "interval": 5, "first": 3, "count": 8, "radius": 1.6, "delay": 1, "fx": "void" },
+          { "id": "blink", "multiplier": 1.6, "interval": 2.6, "first": 2, "telegraph": 0.45, "radius": 2.8 },
+          { "id": "invocation", "interval": 10, "first": 5, "count": 3, "type": "chevalierMort" }
+        ]
+      }
     }
   }
 }

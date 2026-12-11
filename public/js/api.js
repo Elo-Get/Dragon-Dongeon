@@ -52,7 +52,20 @@ export function h(tag, attrs = {}, ...children) {
 
 export const CLASS_ICON = { guerrier: '🛡️', mage: '🔮', archer: '🏹', assassin: '🗡️', necromancien: '💀' };
 export const CLASS_COLOR = { guerrier: '#ff4d6d', mage: '#3ea6ff', archer: '#33d6a6', assassin: '#ff7aa2', necromancien: '#b26bff' };
-export const TYPE_ICON = { weapon: '⚔️', armor: '🥋', consumable: '🧪', material: '💎' };
+export const TYPE_ICON = { weapon: '⚔️', armor: '🥋', relic: '💍', consumable: '🧪', material: '💎' };
+export const SLOT_NAME = { weapon: 'Arme', armor: 'Armure', relic: 'Relique' };
+
+/** Bonus passif lisible : « +12 % Attaque », « +1 Ombres invoquées ». */
+export function modText(key, v) {
+  const names = state.data?.rules?.mods?.names ?? {};
+  const flat = state.data?.rules?.mods?.flat ?? [];
+  const val = flat.includes(key) ? `+${v}` : `+${Math.round(v * 1000) / 10} %`;
+  return `${val} ${names[key] ?? key}`;
+}
+
+export function modsList(mods) {
+  return Object.entries(mods ?? {}).filter(([, v]) => v).map(([k, v]) => modText(k, v));
+}
 
 export function item(id) {
   return state.data.items.items.find((i) => i.id === id);
@@ -66,6 +79,8 @@ export function itemLabel(it) {
   if (it.effect?.kind === 'heal') parts.push(`Rend ${it.effect.ratio * 100} % des PV`);
   if (it.effect?.kind === 'attackBuff') parts.push(`Attaque +${it.effect.ratio * 100} % ${it.effect.duration} s`);
   if (it.type === 'material') parts.push(it.desc ?? 'Matériau de fusion');
+  parts.push(...modsList(it.mods));
+  if (it.type === 'relic') parts.push('Relique (toutes classes)');
   return parts.join(', ');
 }
 

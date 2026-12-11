@@ -66,6 +66,7 @@ export class GameManager {
         xp: ch.xp,
         equipment: ch.equipment,
         skillRanks: characterRanks(ch),
+        paths: ch.paths ?? [null, null],
         skin: ch.skin,
         bag,
         consumables: {
@@ -109,7 +110,7 @@ export class GameManager {
     const bag = [];
     for (const s of doc.inventory) {
       const it = this.data.itemsById.get(s.itemId);
-      if (it && (it.type === 'weapon' || it.type === 'armor') && it.class === cls) for (let i = 0; i < s.qty; i++) bag.push(s.itemId);
+      if (it && (it.type === 'relic' || ((it.type === 'weapon' || it.type === 'armor') && it.class === cls))) for (let i = 0; i < s.qty; i++) bag.push(s.itemId);
     }
     return bag;
   }

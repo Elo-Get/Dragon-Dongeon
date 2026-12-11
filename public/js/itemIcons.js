@@ -58,6 +58,23 @@ const SPEC = {
   'habit-monarque': ['robe', { cloth: '#0b0820', trim: '#ff2e63', void: true }],
   'potion-soin': ['potion', { liquid: '#ff3b5c' }],
   'elixir-force': ['flask', { liquid: '#ff8a1f' }],
+  'anneau-cuivre': ['ring', { band: '#c07a3a', gem: '#e8b07a' }],
+  'pendentif-chasseur': ['amulet', { chain: '#9aa3c7', gem: '#d9a334' }],
+  'amulette-vigueur': ['amulet', { chain: '#cfd6dd', gem: '#ff3b5c' }],
+  'bague-celerite': ['ring', { band: '#cfd6dd', gem: '#33d6a6' }],
+  'talisman-loup': ['fang', { blade: '#f2e6d0', hilt: '#5b3a1c', gem: '#3ea6ff' }],
+  'pierre-mana': ['gem', { c1: '#3ea6ff', c2: '#c6e6ff' }],
+  'oeil-predateur': ['eye', { c1: '#ffb02e', c2: '#3a1a0a' }],
+  'coeur-golem': ['heart', { c1: '#6b7385', c2: '#3ea6ff' }],
+  'plume-phenix': ['feather', { c1: '#ff8a3d', c2: '#ffd27a' }],
+  'sablier-fele': ['hourglass', { frame: '#d9a334', sand: '#b26bff' }],
+  'couronne-chasseur': ['crown', { metal: '#ffd54f', gem: '#3ea6ff' }],
+  'croc-roi-loup': ['fang', { blade: '#fff3c4', hilt: '#5a0f24', gem: '#ffb02e' }],
+  'egide-runique': ['shield', { metal: '#a995e6', trim: '#ffb02e' }],
+  'croc-serpent-roi': ['fang', { blade: '#b9ffcf', hilt: '#0b0820', gem: '#ff2e63' }],
+  'coeur-monarque': ['heart', { c1: '#3d1a78', c2: '#b26bff' }],
+  'cle-systeme': ['key', { metal: '#7cc4ff', gem: '#e3f2ff' }],
+  'oeil-neant': ['eye', { c1: '#ff2e63', c2: '#0b0820' }],
   'eclat-braise': ['shard', { c1: '#ff8a3d', c2: '#ffd27a' }],
   'coeur-gardien': ['heart', { c1: '#ff2e63', c2: '#ffb02e' }],
 };
@@ -185,6 +202,61 @@ function drawShape(g, shape, s) {
       px(g, 11, 19, 2, 2, s.c1);
       px(g, 7, 8, 3, 3, s.c2);
       px(g, 11, 11, 2, 2, '#ffffff');
+      break;
+    case 'ring':
+      for (let a = 0; a < 16; a++) {
+        const x = 12 + Math.cos((a / 16) * Math.PI * 2) * 5;
+        const y = 14 + Math.sin((a / 16) * Math.PI * 2) * 4;
+        px(g, x, y, 2, 2, s.band);
+      }
+      px(g, 9, 5, 6, 5, s.gem);
+      px(g, 10, 6, 2, 2, '#ffffff');
+      break;
+    case 'amulet':
+      for (let i = 0; i < 7; i++) { px(g, 5 + i, 3 + i, 1, 1, s.chain); px(g, 18 - i, 3 + i, 1, 1, s.chain); }
+      px(g, 8, 10, 8, 9, '#3a2a1a');
+      px(g, 9, 11, 6, 7, s.gem);
+      px(g, 10, 12, 2, 2, '#ffffff');
+      break;
+    case 'gem':
+      px(g, 9, 4, 6, 3, s.c2);
+      px(g, 6, 7, 12, 6, s.c1);
+      px(g, 8, 13, 8, 3, s.c1);
+      px(g, 10, 16, 4, 3, s.c1);
+      px(g, 8, 8, 3, 3, '#ffffff');
+      break;
+    case 'eye':
+      px(g, 4, 10, 16, 5, '#f2ecff');
+      px(g, 6, 8, 12, 9, '#f2ecff');
+      px(g, 9, 9, 6, 7, s.c1);
+      px(g, 11, 10, 2, 5, s.c2);
+      px(g, 3, 12, 2, 1, s.c2); px(g, 19, 12, 2, 1, s.c2);
+      break;
+    case 'feather':
+      for (let i = 0; i < 14; i++) px(g, 6 + i * 0.8, 19 - i, 1, 1, '#7a4a1a');
+      for (let i = 2; i < 14; i++) { px(g, 7 + i * 0.8 - 3, 18 - i, 3, 1, s.c1); px(g, 7 + i * 0.8, 17 - i, 3, 1, s.c2); }
+      break;
+    case 'hourglass':
+      px(g, 6, 3, 12, 2, s.frame); px(g, 6, 19, 12, 2, s.frame);
+      px(g, 8, 5, 8, 3, '#ffffff55'); px(g, 9, 8, 6, 3, s.sand); px(g, 11, 11, 2, 2, s.sand);
+      px(g, 9, 13, 6, 2, '#ffffff55'); px(g, 8, 15, 8, 4, s.sand);
+      px(g, 14, 9, 1, 6, '#00000088');
+      break;
+    case 'crown':
+      px(g, 4, 14, 16, 5, s.metal);
+      px(g, 4, 8, 3, 6, s.metal); px(g, 10, 6, 4, 8, s.metal); px(g, 17, 8, 3, 6, s.metal);
+      px(g, 11, 15, 2, 2, s.gem); px(g, 6, 16, 2, 2, s.gem); px(g, 16, 16, 2, 2, s.gem);
+      break;
+    case 'shield':
+      px(g, 5, 4, 14, 10, s.metal);
+      px(g, 7, 14, 10, 3, s.metal); px(g, 9, 17, 6, 2, s.metal); px(g, 11, 19, 2, 2, s.metal);
+      px(g, 11, 5, 2, 13, s.trim); px(g, 6, 8, 12, 2, s.trim);
+      break;
+    case 'key':
+      px(g, 4, 5, 7, 7, s.metal); px(g, 6, 7, 3, 3, '#0b0820');
+      for (let i = 0; i < 10; i++) px(g, 10 + i, 10 + i * 0.4, 2, 2, s.metal);
+      px(g, 16, 14, 2, 4, s.metal); px(g, 19, 15, 2, 3, s.metal);
+      px(g, 6, 7, 1, 1, s.gem);
       break;
     default:
       px(g, 6, 6, 12, 12, '#888');

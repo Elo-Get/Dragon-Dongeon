@@ -1,5 +1,5 @@
 // Application : écrans, hub (personnage, inventaire, marchand, classements, admin), salon, résultats.
-import { state, api, toast, $, h, CLASS_ICON, CLASS_COLOR, TYPE_ICON, item, itemLabel, lootTag, sellValue, canUpgrade, pointsAvailable, maxRankAt, skillDetails, itemImg, resolveSkill, TIER_NAME, classTitle, gateInfo } from './api.js';
+import { state, api, toast, $, h, CLASS_ICON, CLASS_COLOR, TYPE_ICON, item, itemLabel, lootTag, sellValue, canUpgrade, pointsAvailable, maxRankAt, skillDetails, itemImg, resolveSkill, TIER_NAME, classTitle, gateInfo, SLOT_NAME, modsList } from './api.js';
 import { Game } from './game.js';
 import { renderKeybindEditor, gameChatEnabled, setGameChat } from './keybinds.js';
 import { drawHero, DEFAULT_SKIN } from './sprites.js';
@@ -48,24 +48,24 @@ window.addEventListener('resize', syncTopbarHeight);
 function show(screen) {
   document.body.dataset.screen = screen;
   requestAnimationFrame(syncTopbarHeight);
-  document.body.classList.remove('hub-open');
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === `screen-${screen}`));
+  if (screen === 'lobby') document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === 'play'));
+  updatePlayTab();
   game?.resize();
 }
 
-// En partie, la barre du haut ouvre le hub (marchand, forge, personnage…) par-dessus le jeu, qui continue.
-function openHubOverGame(open) {
-  document.body.classList.toggle('hub-open', open);
-  if (!open) document.querySelectorAll('#tabs button').forEach((b) => b.classList.remove('active'));
+/** Dans un groupe, l'onglet « Jouer » devient « Salon » et ramène au salon d'attente. */
+function updatePlayTab() {
+  const b = document.querySelector('#tabs [data-tab="play"]');
+  if (b) b.textContent = party ? '⚑ Salon' : 'Jouer';
+  const note = $('.party-note');
+  if (note) note.hidden = !party || document.body.dataset.screen !== 'hub';
 }
-window.addEventListener('close-hub', () => openHubOverGame(false));
-$('#btn-back-game').addEventListener('click', () => openHubOverGame(false));
 
 function showTab(tab) {
-  if (game && document.body.dataset.screen === 'game') {
-    if (tab === 'play') { openHubOverGame(false); return; }
-    openHubOverGame(true);
-  }
+  // la barre du haut reste disponible dans le salon : les onglets s'ouvrent sans quitter le groupe
+  if (party && tab === 'play') { renderLobby(); return; }
+  if (document.body.dataset.screen !== 'hub') show('hub');
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === `tab-${tab}`));
   if (tab === 'leaderboard') loadLeaderboards();
@@ -155,10 +155,12 @@ function connectSocket() {
   socket.on('party:update', (p) => {
     party = p;
     // pendant la partie ou sur l'écran de résultats, on met le salon à jour sans changer d'écran
-    const busy = game !== null || $('#screen-results').classList.contains('active');
+    // (et dans les onglets du hub ouverts depuis le salon : on ne force pas le retour au salon)
+    const busy = game !== null || $('#screen-results').classList.contains('active') || document.body.dataset.screen === 'hub';
     if (p.status === 'lobby') renderLobby(!busy);
+    updatePlayTab();
   });
-  socket.on('party:closed', () => { party = null; });
+  socket.on('party:closed', () => { party = null; updatePlayTab(); });
   socket.on('chat:message', (m) => addChat(m));
   socket.on('game:start', (g) => startGame(g));
   socket.on('game:resume', (g) => { startGame(g); toast('Reconnecté à la partie', 'ok'); });
@@ -200,7 +202,7 @@ function renderClassCards() {
             })()),
           h('p', { class: 'role' }, def.role))),
       h('div', { class: 'xpbar', title: `${ch.xp} XP` }, h('div', { style: `width:${pct}%` })),
-      h('div', { class: 'stats' }, h('span', {}, 'PV ', h('b', {}, ch.stats.maxHp)), h('span', {}, 'Att. ', h('b', {}, ch.stats.attack)), h('span', {}, 'Déf. ', h('b', {}, ch.stats.defense))),
+      h('div', { class: 'stats' }, h('span', {}, 'PV ', h('b', {}, Math.round(ch.stats.maxHp))), h('span', {}, 'Att. ', h('b', {}, Math.round(ch.stats.attack))), h('span', {}, 'Déf. ', h('b', {}, Math.round(ch.stats.defense)))),
       h('ul', { class: 'skill-list' }, def.skills.map((s0) => resolveSkill(s0, ch.level)).map((s) => h('li', { title: s.desc }, `${s.icon} ${s.name} `, h('span', { class: 'pips' }, Array.from({ length: s.maxRank }, (_, i) => h('i', { class: i < ch.skillRanks[s.slot] ? 'on' : '' })))))),
       ch.skillPoints > 0 ? h('p', { class: 'gold points-badge' }, `${ch.skillPoints} point(s) de compétence à attribuer (onglet Personnage)`) : null,
     ));
@@ -236,18 +238,22 @@ function renderCharacter() {
   $('#char-stats').append(h('div', { class: 'stats' },
     h('span', {}, 'Titre ', h('b', {}, ch.title ?? classTitle(state.data.classes[cls], ch.level, state.data.rules))),
     h('span', {}, 'Niveau ', h('b', {}, ch.level)), h('span', {}, 'XP ', h('b', {}, ch.xp)),
-    h('span', {}, 'PV ', h('b', {}, ch.stats.maxHp)), h('span', {}, 'Att. ', h('b', {}, ch.stats.attack)), h('span', {}, 'Déf. ', h('b', {}, ch.stats.defense))));
+    h('span', {}, 'PV ', h('b', {}, Math.round(ch.stats.maxHp))), h('span', {}, 'Att. ', h('b', {}, Math.round(ch.stats.attack))), h('span', {}, 'Déf. ', h('b', {}, Math.round(ch.stats.defense))),
+    h('span', {}, 'Vitesse ', h('b', {}, ch.stats.speed))));
+  const mods = modsList(ch.stats.mods);
+  $('#char-stats').append(h('div', { class: 'mods' }, mods.length ? mods.map((m) => h('span', { class: 'mod' }, m)) : h('span', { class: 'hint' }, 'Aucun bonus passif : choisissez une voie (niveau 8), trouvez des reliques et des objets légendaires.')));
   const eq = $('#char-equipment');
   eq.innerHTML = '';
-  for (const type of ['weapon', 'armor']) {
+  for (const type of ['weapon', 'armor', 'relic']) {
     const id = ch.equipment[type];
     const it = id ? item(id) : null;
     eq.append(h('div', { class: 'eslot' },
-      h('small', {}, type === 'weapon' ? 'Arme' : 'Armure'),
+      h('small', {}, SLOT_NAME[type]),
       it ? h('div', { class: `r-${it.rarity} with-img` }, itemImg(it, 40), it.name) : h('div', { class: 'hint' }, 'Vide'),
       it ? h('div', { class: 'hint' }, itemLabel(it)) : null,
       it ? h('button', { class: 'link', onclick: () => doAction('POST', '/api/inventory/unequip', { cls, type }) }, 'Retirer') : null));
   }
+  renderPaths(cls, ch);
   renderSkins(cls, ch);
   renderSkillTree(cls, ch);
   renderInventory($('#inventory'), (idx) => { selectedSlot = idx; renderCharacter(); });
@@ -259,12 +265,33 @@ function renderCharacter() {
     det.append(h('div', { class: `r-${it.rarity} with-img` }, itemImg(it, 48), h('b', {}, it.name), ` — ${state.data.items.rarities[it.rarity].name}${it.class ? ` · ${state.data.classes[it.class].name}` : ''}`),
       h('div', { class: 'hint' }, itemLabel(it)),
       h('div', { class: 'row' },
-        it.type === 'weapon' || it.type === 'armor' ? h('button', { class: 'primary', disabled: it.class !== cls, onclick: () => doAction('POST', '/api/inventory/equip', { cls, slotIndex: selectedSlot }) }, `Équiper (${state.data.classes[cls].name})`) : null,
+        ['weapon', 'armor', 'relic'].includes(it.type) ? h('button', { class: 'primary', disabled: it.type !== 'relic' && it.class !== cls, onclick: () => doAction('POST', '/api/inventory/equip', { cls, slotIndex: selectedSlot }) }, `Équiper (${state.data.classes[cls].name})`) : null,
         h('button', { onclick: () => doAction('POST', '/api/merchant/sell', { slotIndex: selectedSlot, qty: 1 }) }, `Vendre (${sellValue(it)} or)`),
         h('button', { class: 'link', onclick: () => doAction('POST', '/api/inventory/discard', { slotIndex: selectedSlot, qty: slot.qty }) }, 'Jeter')));
   } else {
     det.append(h('p', { class: 'hint' }, 'Sélectionnez un objet.'));
   }
+}
+
+/** Voies d'évolution : un choix à l'Éveil (niv. 8), un autre à l'Ascension (niv. 15). */
+function renderPaths(cls, ch) {
+  const def = state.data.classes[cls];
+  const root = $('#char-paths');
+  root.innerHTML = '';
+  const levels = state.data.rules.progression.evolutionLevels;
+  (def.paths ?? []).forEach((options, t) => {
+    const unlocked = ch.level >= levels[t];
+    const chosen = ch.paths?.[t];
+    root.append(h('div', { class: `path-tier ${unlocked ? '' : 'locked'}` },
+      h('small', {}, `${TIER_NAME[t + 1]} · niveau ${levels[t]}${unlocked ? '' : ' 🔒'}`),
+      h('div', { class: 'path-options' }, options.map((o) => h('button', {
+        class: `path-opt ${chosen === o.id ? 'sel' : ''}`,
+        disabled: !unlocked || chosen === o.id,
+        title: chosen && chosen !== o.id ? `Changer de voie coûte ${state.data.rules.mods?.respecCost ?? 300} or` : o.desc,
+        onclick: () => doAction('POST', '/api/character/path', { cls, tier: t, path: o.id }),
+      }, h('b', {}, o.name), h('span', {}, o.desc), h('em', {}, modsList(o.mods).join(' · ')),
+      chosen === o.id ? h('small', { class: 'gold' }, 'Voie choisie') : chosen ? h('small', {}, `Changer (${state.data.rules.mods?.respecCost ?? 300} or)`) : unlocked ? h('small', { class: 'gold' }, 'Choisir (gratuit)') : null)))));
+  });
 }
 
 function renderSkins(cls, ch) {
@@ -597,6 +624,7 @@ $('#btn-copy').addEventListener('click', () => navigator.clipboard?.writeText(pa
 async function leaveParty() {
   try { await emit('party:leave'); } catch (err) { toast(err.message, 'err'); }
   party = null;
+  updatePlayTab();
   show('hub');
   refreshMe();
 }
@@ -628,21 +656,29 @@ function renderDifficulty(leader) {
   root.innerHTML = '';
   const gates = state.data.rules.gates;
   const cur = party.difficulty ?? gates.default;
+  root.classList.toggle('readonly', !leader);
   for (const [id, d] of Object.entries(gates.difficulties)) {
     const weights = Object.entries(d.weights).filter(([, w]) => w > 0);
     const total = weights.reduce((a, [, w]) => a + w, 0);
+    const pct = (w) => Math.round((w / total) * 100);
     root.append(h('button', {
-      class: `diff ${id === cur ? 'selected' : ''} d-${id}`, disabled: !leader && id !== cur,
-      title: leader ? 'Choisir cette difficulté' : 'Seul le chef de groupe choisit la difficulté',
+      class: `diff ${id === cur ? 'selected' : ''} d-${id}`,
+      'aria-pressed': id === cur ? 'true' : 'false',
+      title: leader ? `Choisir « ${d.name} »` : 'Seul le chef de groupe choisit la difficulté',
       onclick: async () => {
         if (!leader || id === cur) return;
         try { await emit('party:difficulty', { difficulty: id }); } catch (err) { toast(err.message, 'err'); }
       },
     },
-    h('b', {}, d.name),
+    h('span', { class: 'diff-head' }, h('b', {}, d.name), id === cur ? h('span', { class: 'diff-cur' }, '✔ choisie') : null),
     h('small', {}, d.desc),
-    h('span', { class: 'gate-odds' }, weights.map(([r, w]) => h('span', { class: 'rank-badge', style: `--rc:${gateInfo(r).color}`, title: `${Math.round((w / total) * 100)} %` }, r, h('i', { style: `height:${Math.max(2, Math.round((w / total) * 28))}px` }))))));
+    // probabilité de chaque rang de portail : barre empilée + légende
+    h('span', { class: 'odds-bar' }, weights.map(([r, w]) => h('i', { style: `width:${(w / total) * 100}%;background:${gateInfo(r).color}`, title: `${r} : ${pct(w)} %` }))),
+    h('span', { class: 'odds-legend' }, weights.map(([r, w]) => h('span', { style: `--rc:${gateInfo(r).color}` }, h('i'), `${r} ${pct(w)}%`))),
+    h('span', { class: 'diff-start' }, 'Premier portail : ', h('span', { class: 'rank-badge', style: `--rc:${gateInfo(d.start).color}` }, d.start))));
   }
+  const note = $('#lobby-difficulty-note');
+  if (note) note.textContent = leader ? 'Cliquez pour changer : les joueurs devront se remettre « prêts ».' : `Choisie par le chef de groupe : ${gates.difficulties[cur].name}.`;
 }
 
 function addChat(m) {
@@ -684,7 +720,8 @@ function endGame(r) {
 }
 
 function renderResults(r) {
-  $('#results-title').textContent = r.success ? 'Victoire ! Le Gardien des Braises est vaincu' : (r.reason === 'abandon' ? 'Partie abandonnée' : 'Échec : le groupe est tombé');
+  const boss = r.boss ? state.data.enemies.bosses[r.boss] : null;
+  $('#results-title').textContent = r.success ? `Victoire ! ${boss?.name ?? 'Le boss'} est vaincu` : (r.reason === 'abandon' ? 'Partie abandonnée' : 'Échec : le groupe est tombé');
   const diff = state.data.rules.gates.difficulties[r.difficulty]?.name ?? '';
   const sub = $('#results-sub');
   sub.innerHTML = '';

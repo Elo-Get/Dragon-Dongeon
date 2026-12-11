@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { data, makeSim, playBots } from './helpers.js';
-import { rollDoors } from '../src/game/dungeon.js';
+import { rollDoors, generateRoom } from '../src/game/dungeon.js';
 import { replayGame, sameResult } from '../src/game/replay.js';
 import { newPlayerDoc, ensureCharacters, publicProfile } from '../src/game/player.js';
 
@@ -19,7 +19,9 @@ test('portails : 2 ou 3 sorties classées de E à S, triées du plus facile au p
     const doors = rollDoors(seed, 0, data, { difficulty: 'normal', rank: 'D' });
     assert.ok(doors.length >= 2 && doors.length <= 3);
     for (let i = 1; i < doors.length; i++) assert.ok(rankIdx(doors[i].rank) >= rankIdx(doors[i - 1].rank));
-    assert.ok(doors.every((d) => d.x === data.rules.dungeon.room.width - 1 && !d.boss));
+    const room = generateRoom(seed, 0, data, false, { difficulty: 'normal', rank: 'D' });
+    assert.deepEqual(room.doors, doors);
+    assert.ok(doors.every((d) => d.x === room.width - 1 && !d.boss));
   }
   assert.ok(rollDoors(1, 3, data, {}).every((d) => d.boss), 'les sorties de la 4e salle mènent au boss');
 });
@@ -41,8 +43,9 @@ test('choisir un portail plus dur : ennemis plus forts et plus nombreux, meilleu
       clear(sim);
       const p = sim.players[0];
       const door = pick === 'hard' ? sim.room.doors.at(-1) : sim.room.doors[0];
+      const idx = sim.roomIndex;
       p.x = sim.room.width - 1.5; p.y = door.y + 1;
-      sim.step();
+      for (let k = 0; k < 40 && sim.roomIndex === idx; k++) sim.step(); // 1 s devant le portail pour voter
     }
     return sim;
   };

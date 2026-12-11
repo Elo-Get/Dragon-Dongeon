@@ -24,6 +24,18 @@ export function makeSim({ n = 1, level = 1, seed = 42, bal = balance, classes, d
   return new GameSimulation({ gameId: 'test', seed, players: makePlayers(n, level, classes), data, balance: bal, difficulty });
 }
 
+/** Place le joueur devant un portail et attend le vote (1 s) : renvoie les événements émis. */
+export function enterDoor(sim, i = 0, player = sim.players[0]) {
+  const idx = sim.roomIndex;
+  const events = [];
+  for (let k = 0; k < 40 && sim.roomIndex === idx && !sim.ended; k++) {
+    const d = sim.room.doors[i];
+    player.x = sim.room.width - 1.5; player.y = d.y + 1;
+    events.push(...sim.step());
+  }
+  return events;
+}
+
 /** Fait jouer des bots jusqu'à la fin (ou maxSeconds). Retourne la liste des événements. */
 export function playBots(sim, { maxSeconds = 600, seed = 1 } = {}) {
   const rng = createRng(seed);

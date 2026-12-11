@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { data, makeSim, playBots } from './helpers.js';
+import { data, makeSim, playBots, enterDoor } from './helpers.js';
 import { resolveSkill, evolutionTier, skillValue } from '../src/game/skills.js';
 import { circleBlocked, moveCircle } from '../src/game/physics.js';
 
@@ -32,8 +32,7 @@ test('évolution en partie : au début de la salle suivante, sorts remplacés et
   p.xp = 100 * 7 ** 2; // niveau 8 atteint pendant la salle
   for (const e of sim.enemies) e.hp = 0;
   sim.step();
-  p.x = sim.room.width - 1.5; p.y = sim.room.door.y + 1;
-  const ev = sim.step().find((x) => x.type === 'evolved');
+  const ev = enterDoor(sim, 0, p).find((x) => x.type === 'evolved');
   assert.ok(ev);
   assert.equal(p.tier, 1);
   assert.equal(p.skills[0].name, 'Fendoir runique');

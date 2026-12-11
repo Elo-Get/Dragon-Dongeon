@@ -17,7 +17,8 @@ export const schemas = {
   login: z.object({ pseudo: z.string().min(1).max(16), password: z.string().min(1).max(72) }).strict(),
   deleteAccount: z.object({ password: z.string().min(1).max(72), confirm: z.literal('SUPPRIMER') }).strict(),
   equip: z.object({ cls: CLS, slotIndex: z.number().int().min(0).max(29) }).strict(),
-  unequip: z.object({ cls: CLS, type: z.enum(['weapon', 'armor']) }).strict(),
+  unequip: z.object({ cls: CLS, type: z.enum(['weapon', 'armor', 'relic']) }).strict(),
+  path: z.object({ cls: CLS, tier: z.union([z.literal(0), z.literal(1)]), path: z.string().regex(/^[A-Za-z0-9-]{1,30}$/) }).strict(),
   discard: z.object({ slotIndex: z.number().int().min(0).max(29), qty: z.number().int().min(1).max(10).default(1) }).strict(),
   buy: z.object({ itemId: z.string().min(1).max(40), qty: z.number().int().min(1).max(10).default(1) }).strict(),
   sell: z.object({ slotIndex: z.number().int().min(0).max(29), qty: z.number().int().min(1).max(10).default(1) }).strict(),
@@ -47,12 +48,13 @@ export const schemas = {
   input: z.object({
     seq: z.number().int().nonnegative().optional(),
     move: z.object({ x: finite.min(-1.001).max(1.001), y: finite.min(-1.001).max(1.001) }).strict().optional(),
-    aim: z.object({ x: finite.min(-2).max(30), y: finite.min(-2).max(25) }).strict().optional(),
+    aim: z.object({ x: finite.min(-2).max(60), y: finite.min(-2).max(45) }).strict().optional(),
     attack: z.boolean().optional(),
     skill: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional(),
     use: z.enum(['potion-soin', 'elixir-force']).optional(),
     upgrade: z.enum(['q', 'w', 'e', 'r']).optional(),
     equip: z.string().regex(/^[a-z0-9-]{1,40}$/).optional(),
+    path: z.object({ t: z.union([z.literal(0), z.literal(1)]), id: z.string().regex(/^[A-Za-z0-9-]{1,30}$/) }).strict().optional(),
   }).strict(),
 };
 

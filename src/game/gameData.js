@@ -45,11 +45,32 @@ export function validateGameData(data) {
   for (const c of Object.values(classes)) {
     for (const s of c.skills) if (s.type === 'summon' || s.type === 'domain') assert(rules.summons?.[s.kind], `invocation inconnue ${s.kind}`);
   }
-  assert(enemies.rooms.length === rules.dungeon.rooms, 'composition des salles != nombre de salles');
+  const ranks = rules.gates.ranks;
+  for (const [id, t] of Object.entries(enemies.types)) {
+    assert(ranks.includes(t.minRank) && t.family && t.behavior, `monstre ${id} incomplet`);
+    if (t.biome) assert(enemies.biomes[t.biome], `monstre ${id} : biome inconnu ${t.biome}`);
+    if (t.summonType) assert(enemies.types[t.summonType], `monstre ${id} : invocation inconnue`);
+  }
+  for (const [id, b] of Object.entries(enemies.biomes)) {
+    assert(Object.values(enemies.types).some((t) => t.biome === id && t.minRank === 'E'), `biome ${id} : il faut un monstre de rang E`);
+  }
+  assert(enemies.budget.length >= rules.dungeon.rooms, 'budget de monstres : une valeur par salle');
+  for (const [id, b] of Object.entries(enemies.bosses)) {
+    assert(enemies.bossRarities.order.includes(b.rarity) && ranks.includes(b.minRank), `boss ${id} : rareté ou rang invalide`);
+    for (const ph of ['1', '2']) {
+      for (const a of b.phases[ph] ?? []) if (a.id === 'invocation') assert(enemies.types[a.type], `boss ${id} : invocation inconnue ${a.type}`);
+    }
+  }
+  for (const r of ranks) assert(Object.values(enemies.bosses).some((b) => b.minRank === 'E' || ranks.indexOf(b.minRank) <= ranks.indexOf(r)), `aucun boss pour le rang ${r}`);
+  for (const c of Object.values(classes)) {
+    assert(typeof c.speed === 'number', 'vitesse de classe manquante');
+    assert(Array.isArray(c.paths) && c.paths.length === 2 && c.paths.every((t) => t.length === 2), 'deux voies par palier d\'évolution');
+  }
   const sumSalle = Object.values(items.rarities).reduce((s, r) => s + r.chanceSalle, 0);
   const sumBoss = Object.values(items.rarities).reduce((s, r) => s + r.chanceBoss, 0);
   assert(Math.abs(sumSalle - 1) < 1e-9 && Math.abs(sumBoss - 1) < 1e-9, 'les chances de rareté doivent sommer à 100 %');
   const equip = items.items.filter((i) => i.type === 'weapon' || i.type === 'armor');
+  for (const r of items.rarityOrder) assert(items.items.some((i) => i.type === 'relic' && i.rarity === r), `relique manquante de rareté ${r}`);
   const cons = items.items.filter((i) => i.type === 'consumable');
   assert(cons.length === 2, '2 consommables attendus');
   assert(new Set(items.items.map((i) => i.id)).size === items.items.length, 'identifiants d\'objets en double');
@@ -76,7 +97,9 @@ export function buildIndexes(raw) {
     equipmentBy[it.class][it.type] ??= {};
     equipmentBy[it.class][it.type][it.rarity] = it;
   }
-  return { ...raw, itemsById, equipmentBy };
+  const relicsBy = {};
+  for (const it of raw.items.items) if (it.type === 'relic') (relicsBy[it.rarity] ??= []).push(it);
+  return { ...raw, itemsById, equipmentBy, relicsBy };
 }
 
 export function loadGameData(dir = DATA_DIR) {
@@ -101,10 +124,19 @@ export function getGameData() {
 export function publicGameData(data) {
   return {
     classes: data.classes,
-    enemies: { types: data.enemies.types, boss: { name: data.enemies.boss.name } },
+    enemies: {
+      types: data.enemies.types,
+      biomes: data.enemies.biomes,
+      elites: { affixes: data.enemies.elites.affixes },
+      bossRarities: { names: data.enemies.bossRarities.names, colors: data.enemies.bossRarities.colors, order: data.enemies.bossRarities.order },
+      bosses: Object.fromEntries(Object.entries(data.enemies.bosses).map(([id, b]) => [id, { name: b.name, title: b.title, rarity: b.rarity, sprite: b.sprite, palette: b.palette, radius: b.radius, minRank: b.minRank }])),
+    },
     items: { rarities: data.items.rarities, rarityOrder: data.items.rarityOrder, items: data.items.items },
     rules: {
       crafting: data.rules.crafting,
+      chests: { kinds: Object.fromEntries(Object.entries(data.rules.chests.kinds).map(([k, v]) => [k, { name: v.name }])) },
+      mods: { names: data.rules.mods.names, flat: data.rules.mods.flat },
+      blessings: data.rules.blessings,
       gates: data.rules.gates,
       summons: data.rules.summons,
       dungeon: data.rules.dungeon,

@@ -37,30 +37,48 @@
     "holy": 0.18,
     "ember": 0.25,
     "soul": 0.16,
-    "dagger": 0.12
+    "dagger": 0.12,
+    "bone": 0.12,
+    "web": 0.2,
+    "bolt": 0.12,
+    "void": 0.2,
+    "spore": 0.16,
+    "frost": 0.18,
+    "coin": 0.16,
+    "blood": 0.18
   },
   "simulation": {
     "tickRate": 20,
-    "doorWaitSeconds": 30
+    "doorWaitSeconds": 30,
+    "doorHoldSeconds": 1
   },
   "dungeon": {
     "rooms": 4,
     "tileSize": 32,
     "room": {
-      "width": 20,
-      "height": 15
+      "width": [
+        24,
+        34
+      ],
+      "height": [
+        16,
+        22
+      ]
     },
     "bossRoom": {
-      "width": 24,
-      "height": 18
+      "width": 30,
+      "height": 22
     },
     "obstacles": {
-      "min": 3,
-      "max": 8,
+      "perArea": [
+        0.012,
+        0.022
+      ],
       "maxWidth": 3,
       "maxHeight": 3
     },
-    "safeZoneWidth": 4
+    "safeZoneWidth": 4,
+    "vision": 8
   },
   "loot": {
     "perRoom": 2,
@@ -84,6 +102,10 @@
         ],
         "coeur-gardien": 0.5
       }
+    },
+    "relicChance": {
+      "salle": 0.02,
+      "elite": 0.12
     }
   },
   "crafting": {
@@ -200,9 +222,9 @@
       },
       "D": {
         "name": "Portail D",
-        "factor": 1.0,
-        "count": 1.0,
-        "loot": 1.0,
+        "factor": 1,
+        "count": 1,
+        "loot": 1,
         "color": "#3ea6ff"
       },
       "C": {
@@ -305,10 +327,276 @@
     "knight": {
       "name": "Chevalier de l'ombre",
       "radius": 0.45,
-      "speed": 4.0,
+      "speed": 4,
       "range": 1.6,
-      "cadence": 1.0,
+      "cadence": 1,
       "arc": 140
     }
-  }
+  },
+  "chests": {
+    "perRoom": {
+      "E": [
+        0,
+        1
+      ],
+      "D": [
+        0,
+        1
+      ],
+      "C": [
+        1,
+        1
+      ],
+      "B": [
+        1,
+        2
+      ],
+      "A": [
+        1,
+        2
+      ],
+      "S": [
+        1,
+        2
+      ]
+    },
+    "openRadius": 0.9,
+    "mimicChance": {
+      "E": 0,
+      "D": 0.04,
+      "C": 0.08,
+      "B": 0.12,
+      "A": 0.15,
+      "S": 0.18
+    },
+    "kinds": {
+      "bois": {
+        "name": "Coffre en bois",
+        "weights": {
+          "E": 60,
+          "D": 50,
+          "C": 40,
+          "B": 25,
+          "A": 15,
+          "S": 10
+        },
+        "gold": [
+          10,
+          30
+        ],
+        "item": 0.35,
+        "rare": 1,
+        "relic": 0
+      },
+      "argent": {
+        "name": "Coffre d'argent",
+        "weights": {
+          "E": 25,
+          "D": 30,
+          "C": 35,
+          "B": 38,
+          "A": 35,
+          "S": 30
+        },
+        "gold": [
+          30,
+          70
+        ],
+        "item": 0.7,
+        "rare": 2,
+        "relic": 0.06
+      },
+      "or": {
+        "name": "Coffre d'or",
+        "weights": {
+          "E": 4,
+          "D": 8,
+          "C": 14,
+          "B": 22,
+          "A": 30,
+          "S": 35
+        },
+        "gold": [
+          80,
+          180
+        ],
+        "item": 1,
+        "rare": 4,
+        "relic": 0.25,
+        "minRarity": "rare"
+      },
+      "systeme": {
+        "name": "Coffre du Système",
+        "weights": {
+          "E": 8,
+          "D": 10,
+          "C": 10,
+          "B": 12,
+          "A": 14,
+          "S": 16
+        },
+        "gold": [
+          0,
+          0
+        ],
+        "item": 0,
+        "rare": 1,
+        "relic": 0,
+        "blessing": true
+      },
+      "eclat": {
+        "name": "Coffre de l'Éclat",
+        "weights": {
+          "E": 0,
+          "D": 0,
+          "C": 1,
+          "B": 2,
+          "A": 4,
+          "S": 6
+        },
+        "gold": [
+          150,
+          300
+        ],
+        "item": 1,
+        "rare": 8,
+        "relic": 1,
+        "minRarity": "epique",
+        "relicMin": "legendaire"
+      }
+    }
+  },
+  "mods": {
+    "caps": {
+      "cdr": 0.45,
+      "crit": 0.6,
+      "dodge": 0.4,
+      "lifesteal": 0.35,
+      "atkSpeed": 0.5,
+      "speed": 0.4,
+      "burn": 0.6
+    },
+    "critBase": 1.5,
+    "burnDuration": 3,
+    "burnRatio": 0.25,
+    "executeBelow": 0.3,
+    "names": {
+      "atk": "Attaque",
+      "hp": "PV",
+      "def": "Défense",
+      "speed": "Vitesse",
+      "cdr": "Recharge des sorts",
+      "crit": "Chance de critique",
+      "critDmg": "Dégâts critiques",
+      "lifesteal": "Vol de vie",
+      "regen": "Régénération / s",
+      "thorns": "Épines",
+      "onKillHeal": "Soin par élimination",
+      "burn": "Brûlure (chance)",
+      "execute": "Exécution (< 30 % PV)",
+      "atkSpeed": "Vitesse d'attaque",
+      "dodge": "Esquive",
+      "bossDmg": "Dégâts aux boss",
+      "gold": "Or gagné",
+      "xp": "XP gagnée",
+      "summon": "Ombres invoquées",
+      "summonDmg": "Dégâts des ombres",
+      "shieldOnRoom": "Bouclier en début de salle"
+    },
+    "flat": [
+      "summon"
+    ],
+    "respecCost": 300
+  },
+  "blessings": [
+    {
+      "id": "soif",
+      "name": "Soif de sang",
+      "mods": {
+        "lifesteal": 0.06
+      }
+    },
+    {
+      "id": "hate",
+      "name": "Hâte du chasseur",
+      "mods": {
+        "speed": 0.08,
+        "atkSpeed": 0.08
+      }
+    },
+    {
+      "id": "rage",
+      "name": "Rage contenue",
+      "mods": {
+        "atk": 0.1
+      }
+    },
+    {
+      "id": "roc",
+      "name": "Peau de roc",
+      "mods": {
+        "hp": 0.1,
+        "def": 0.15
+      }
+    },
+    {
+      "id": "focus",
+      "name": "Concentration",
+      "mods": {
+        "cdr": 0.1
+      }
+    },
+    {
+      "id": "oeil",
+      "name": "Œil du prédateur",
+      "mods": {
+        "crit": 0.08,
+        "critDmg": 0.25
+      }
+    },
+    {
+      "id": "braise",
+      "name": "Braise intérieure",
+      "mods": {
+        "burn": 0.15
+      }
+    },
+    {
+      "id": "tueur",
+      "name": "Tueur de rois",
+      "mods": {
+        "bossDmg": 0.2
+      }
+    },
+    {
+      "id": "fortune",
+      "name": "Fortune du Système",
+      "mods": {
+        "gold": 0.25,
+        "xp": 0.15
+      }
+    },
+    {
+      "id": "renouveau",
+      "name": "Renouveau",
+      "mods": {
+        "regen": 0.006,
+        "onKillHeal": 0.02
+      }
+    },
+    {
+      "id": "bourreau",
+      "name": "Bourreau",
+      "mods": {
+        "execute": 0.25
+      }
+    },
+    {
+      "id": "epines",
+      "name": "Ronces",
+      "mods": {
+        "thorns": 0.25
+      }
+    }
+  ]
 }

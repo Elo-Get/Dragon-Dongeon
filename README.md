@@ -1,6 +1,6 @@
 # Dragon&Dongeon
 
-Action-RPG 2D rétro en vue de dessus, seul ou à 4, inspiré de *Solo Leveling* : des **portails classés de E à S**, des fenêtres « Système », des **changements de classe** et un nécromancien qui lève une armée d'ombres. Le donjon fait 5 salles : à la fin de chaque salle, 2 ou 3 portails s'ouvrent et le groupe choisit le sien (plus dur = ennemis plus forts et plus nombreux, meilleur butin). La 5ᵉ salle est toujours celle du **Gardien des Braises** (2 phases), d'autant plus puissant et généreux que son portail est haut. La progression est persistante : XP jusqu'au niveau 20, 5 classes évolutives, butin en 5 raretés, forge, marchand, classements.
+Action-RPG 2D rétro en vue de dessus, seul ou à 4, inspiré de *Solo Leveling* : des **portails classés de E à S**, des fenêtres « Système », des **changements de classe** et un nécromancien qui lève une armée d'ombres. Le donjon fait 5 salles : à la fin de chaque salle, 2 ou 3 portails s'ouvrent et le groupe choisit le sien (plus dur = ennemis plus forts et plus nombreux, meilleur butin). Les salles sont de taille variable, réparties en 5 biomes, peuplées de 31 espèces de monstres, d'élites et de coffres (parfois des mimiques). La 5ᵉ salle est toujours celle d'un **boss**, parmi 11, du commun au légendaire quasi introuvable, d'autant plus puissant et généreux que son portail est haut. Chaque joueur forge sa singularité : voies d'évolution, reliques, objets à effets et bénédictions. La progression est persistante : XP jusqu'au niveau 20, 5 classes évolutives, butin en 5 raretés, forge, marchand, classements.
 
 Côté technique : **serveur autoritaire** Node.js (simulation à 20 Hz), **Socket.IO**, **MongoDB** (persistance, transactions, index TTL), **Redis** (sessions révocables, présence, limitation de débit partagée, groupes, classements, communication entre instances). Le client est en **Canvas 2D**.
 
@@ -64,19 +64,39 @@ Toutes les touches se modifient dans l'onglet **Options** du hub, ou en partie a
 | Sorts 1 à 4 (le 4 est l'ultime) | 1 2 3 4, ou A E R F (Q E R F en QWERTY) |
 | Améliorer un sort | Ctrl maintenu + touche du sort, ou bouton « + » du sort |
 | Potion de soin / Élixir de force | 5 / 6, ou C / V |
-| Équipement (sac, équiper pour la salle suivante) | I |
+| Équipement, relique, bonus passifs et voies (équiper pour la salle suivante) | I |
 | Tableau des scores (chasseurs, niveaux, éliminations, chemin de portails) | Tab maintenu |
 | Chat de groupe (désactivé en partie par défaut) | Entrée |
 | Menu (touches, chat, quitter) | Échap (non modifiable) |
 
-En partie, la **barre du haut reste accessible** : Marchand, Forge, Personnage, Classements… s'ouvrent par-dessus le jeu, qui continue (le bouton « Retour au jeu » ou Échap referme). Achats, ventes et fusions sont aussitôt synchronisés avec la partie (nouvelles potions utilisables, sac d'équipement à jour). Le chat en partie s'active dans le menu Échap ou l'onglet *Options*.
+La **barre du haut** (Marchand, Forge, Personnage, Classements…) est disponible dans le hub et **dans le salon d'avant-partie** : on peut acheter, forger ou changer d'équipement, puis revenir au salon par l'onglet « ⚑ Salon ». Elle est **masquée pendant la partie**, qui occupe tout l'écran : la carte suit le héros (caméra), la barre des sorts et des PV est placée **sous** la carte et n'en cache plus le bas. En haut à droite, une **minimap** montre les zones explorées par le groupe (brouillard de guerre), les coffres repérés, les monstres à portée de vue et les portails — sans leur rang, pour ne rien dévoiler — ainsi que le chemin parcouru (les salles à venir restent « ? », la 5ᵉ est « ☠ »). Le chat en partie s'active dans le menu Échap ou l'onglet *Options*.
 
 ## Déroulement d'une partie : portails et difficulté
 
 - Avant de lancer, le chef de groupe choisit la **difficulté** dans le salon : *Facile*, *Normal*, *Difficile* ou *Cauchemar*. Elle change la probabilité de chaque rang de portail (Facile : surtout E et D ; Cauchemar : surtout A et S).
 - À la fin de chaque salle, **2 ou 3 portails** s'ouvrent sur le mur de droite, triés du plus facile (en haut) au plus dur. Pour choisir, on se place devant : si tout le groupe est devant le même portail, on le franchit ; sinon, au bout de 30 s, le portail le plus choisi l'emporte (à égalité, le plus facile).
 - Rang du portail → multiplicateurs (dans `data/rules.json`, clé `gates`) : E ×0,8 puissance, ×0,75 ennemis, ×0,7 butin … S ×2,15 puissance, ×1,6 ennemis, ×3,2 butin. Plus le rang est haut, plus l'XP, l'or, la rareté du butin et les matériaux augmentent.
-- La **5ᵉ salle est toujours le Gardien** : son rang est celui du portail choisi dans la 4ᵉ salle.
+- Pour franchir un portail, il faut **rester 1 s devant** (un anneau se remplit autour du héros) : on ne vote plus par accident en finissant un combat près d'un mur.
+- La **5ᵉ salle est toujours celle d'un boss**, tiré selon le rang du dernier portail (voir *Bestiaire*).
+
+## Bestiaire, coffres et boss
+
+- **5 biomes** (Cavernes de cendre, Crypte oubliée, Marais putride, Forteresse orque, Abysse du néant), chacun avec ses couleurs et ses monstres ; les biomes profonds n'apparaissent que derrière des portails de rang suffisant (Marais dès D, Forteresse dès C, Abysse dès A).
+- **31 types de monstres** avec des comportements différents : mêlée, tireurs, soigneurs, *chargeurs* (élan annoncé au sol puis ruée), *kamikazes* (mèche puis explosion), *lanceurs de sorts* (zone au sol à esquiver), *invocateurs*, monstres qui *se téléportent*, ralentissements, régénération… Plus le portail est haut, plus la salle est grande, peuplée et composée de monstres lourds.
+- Les monstres vivent en **meutes** et dorment (« z ») tant qu'ils n'ont pas vu le groupe ; en alerter un réveille toute sa meute.
+- **Élites** (5 % en D → 25 % en S) : plus gros, plus de PV, un **affixe** (Enragé, Blindé, Vampirique, Explosif, Glacial) et 40 % de chances de lâcher un coffre.
+- **Coffres** posés dans les salles (0 à 2 selon le rang) : bois, argent, or, **coffre du Système** (bénédiction pour toute la partie : vol de vie, critique, vitesse…) et **coffre d'éclat**. On les ouvre en marchant dessus ; chaque joueur reçoit son propre butin. Attention : à partir du rang D, certains sont des **mimiques** (4 % → 18 %) qui gardent un trésor.
+- **11 boss** sur 5 raretés, chacun avec ses attaques et une phase 2 :
+
+| Rareté | Boss |
+|---|---|
+| Commun | Gardien des Braises, Reine Tisseuse, Kargal le Brise-Os |
+| Rare | Grand Mimique, Chevalier Écarlate, Liche du Givre éternel |
+| Épique | L'Œil de l'Abîme, Cerbère |
+| Mythique | Le Colosse Souriant, Ignivore |
+| **Légendaire (« CALAMITÉ »)** | **Le Monarque Déchu** |
+
+  La rareté dépend du rang du portail : derrière un portail E, un boss mythique sort environ 1 fois sur 560 ; derrière un portail S, un mythique sur 8 et le Monarque Déchu environ 1 fois sur 80 (jamais avant le rang C). Plus la rareté est haute, plus le butin est riche (reliques garanties à partir d'épique). Charge, salves, anneaux et spirales de projectiles, novas, pluies de météores, téléportations, invocations : chaque attaque est annoncée au sol.
 
 ## Classes, sorts et progression
 
@@ -94,10 +114,13 @@ En partie, la **barre du haut reste accessible** : Marchand, Forge, Personnage, 
 
 Évolutions (niveau 8 → 15), par exemple : Boule de feu → Boule infernale → Pluie de comètes (3 boules) ; Lève-toi ! → Légion des ombres → Armée des ombres ; Exécution → Danse des lames → Ballet funeste. Le détail de chaque palier est visible dans l'onglet *Personnage*.
 
-- **Équilibrage** (bots seuls, 20 parties par cas, difficulté Normale, chemin le plus facile) : au niveau 10, guerrier 17/20, mage 19/20, archer 19/20, assassin 14/20, nécromancien 11/20 ; au niveau 16, toutes les classes 20/20. Le guerrier garde les PV, l'attaque et la défense les plus élevés ; les bots n'exploitent pas la furtivité ni le placement des ombres, un joueur humain tire bien plus de l'assassin et du nécromancien.
-- **Skins animés** : 3 apparences par classe (la 2ᵉ au niveau 5, la 3ᵉ au niveau 10), choisies dans l'onglet *Personnage*. Héros, monstres et Gardien sont dessinés et animés en Canvas (marche, attaque, flash de dégâts), sans fichier image.
-- **Objets et forge** : 54 objets, chacun avec son **icône en pixel art** (épées, dagues, bâtons, grimoires, faux, arcs, armures, robes…), en 5 raretés : commun, rare, épique, légendaire et **mythique** (0,5 % en salle, 3 % sur le Gardien, davantage derrière les portails de haut rang). L'onglet **Forge** fusionne **3 objets identiques** (même classe, type et rareté) en 1 objet de la rareté supérieure, contre de l'or et des matériaux : *Éclats de braise* (1 à 2 par salle) et *Cœur du Gardien* (50 % sur le boss, requis pour forger un mythique). Les épiques et au-delà ne s'achètent pas.
-- **Collisions fines** : rayon des héros 0,3 case ; on **traverse les monstres en les poussant** (comme dans un MOBA), sans jamais être bloqué ; le Gardien, trop lourd, se laisse traverser. Glissement sur les angles des blocs, rayon propre à chaque projectile, et un filet de sécurité replace toute entité qui finirait dans un mur (vérifié sur des parties complètes de bots).
+- **Vitesse de déplacement par classe** : assassin 4,75 cases/s, archer 4,15, guerrier 4,0, mage 3,55, nécromancien 3,45. Les lanceurs de sorts sont plus lents ; l'assassin est le plus mobile.
+- **Singularité : voies d'évolution**. À l'Éveil (niveau 8) puis à l'Ascension (niveau 15), chaque joueur choisit **une voie sur deux** qui oriente durablement son héros (bonus passifs : critique, vol de vie, brûlure, exécution, épines, esquive, dégâts aux boss, réduction de recharge, puissance des invocations…). Exemples : guerrier *Berserker* ou *Paladin* puis *Briseur de rois* ou *Rempart vivant* ; nécromancien *Légion* ou *Faucheur d'âmes* puis *Monarque* ou *Fléau*. Le choix se fait en partie (fenêtre « Système » au changement de classe, ou bouton ★) ou dans l'onglet *Personnage* ; on peut changer de voie dans le hub contre 300 or.
+- Les bonus passifs viennent aussi des **objets légendaires et mythiques** et des **reliques** (3ᵉ emplacement d'équipement, 17 reliques toutes classes, de commune à mythique), plus les **bénédictions** des coffres du Système (12, valables jusqu'à la fin du donjon). Deux héros de même classe et de même niveau peuvent donc avoir des forces très différentes.
+- **Équilibrage** (bots seuls, 16 parties par cas, difficulté Normale, chemin le plus facile) : au niveau 10, guerrier 14/16, mage 12/16, archer 16/16, assassin 13/16, nécromancien 13/16. Le guerrier garde les PV, l'attaque et la défense les plus élevés ; les bots n'exploitent ni la furtivité ni les voies d'évolution.
+- **Skins animés** : 3 apparences par classe (la 2ᵉ au niveau 5, la 3ᵉ au niveau 10), choisies dans l'onglet *Personnage*. Héros, monstres (14 familles de silhouettes, palettes par espèce, élites agrandies et auréolées) et boss sont dessinés et animés en Canvas (marche, attaque, flash de dégâts), sans fichier image.
+- **Objets et forge** : 71 objets (dont 17 reliques), chacun avec son **icône en pixel art** (épées, dagues, bâtons, grimoires, faux, arcs, armures, robes…), en 5 raretés : commun, rare, épique, légendaire et **mythique** (0,5 % en salle, 3 % sur le boss, davantage derrière les portails de haut rang). L'onglet **Forge** fusionne **3 objets identiques** (même classe, type et rareté) en 1 objet de la rareté supérieure, contre de l'or et des matériaux : *Éclats de braise* (1 à 2 par salle) et *Cœur du Gardien* (50 % sur un boss, requis pour forger un mythique). Les épiques et au-delà ne s'achètent pas.
+- **Collisions fines** : rayon des héros 0,3 case ; on **traverse les monstres en les poussant** (comme dans un MOBA), sans jamais être bloqué ; les boss, trop lourds, se laissent traverser. Glissement sur les angles des blocs, rayon propre à chaque projectile, et un filet de sécurité replace toute entité qui finirait dans un mur (vérifié sur des parties complètes de bots).
 - **Butin équipable en partie** : l'équipement gagné rejoint le sac. Ouvrez l'équipement (I), choisissez une pièce : elle est portée **dès le début de la salle suivante**, puis sauvegardée sur le personnage (l'ancienne retourne dans l'inventaire). Les consommables gagnés sont aussi utilisables aux salles suivantes.
 
 ## Commandes
@@ -105,7 +128,7 @@ En partie, la **barre du haut reste accessible** : Marchand, Forge, Personnage, 
 | Commande | Rôle |
 |---|---|
 | `./scripts/start-public.sh` (ou `npm run public`) | démarre la pile Docker et affiche le lien public ngrok à partager |
-| `npm test` | 85 tests automatisés (sans base de données) |
+| `npm test` | 88 tests automatisés (sans base de données) |
 | `npm run bench:tick` | durée d'un tick de simulation, salle de 4 joueurs (ENF-02) |
 | `node scripts/bench-redis.js` | lecture de session et rang sur 100 000 joueurs (ENF-16) |
 | `npm run load:realtime -- --url http://localhost:8080 --groups 50 --duration 120` | 200 bots qui jouent, latence et CPU (ENF-03/04) ; `--latency 150` simule la latence |
@@ -134,7 +157,7 @@ Supervision : `GET /health` (état MongoDB / Redis) et `GET /metrics` (joueurs c
 ## API (résumé)
 
 REST, avec le jeton `Authorization: Bearer <jeton>` :
-`POST /api/auth/register|login|logout`, `GET|DELETE /api/me`, `POST /api/inventory/equip|unequip|discard`, `POST /api/character/skill|skills/reset|skin`, `GET /api/merchant`, `POST /api/merchant/buy|sell` (aussi en partie), `POST /api/craft/fuse` (aussi en partie), `GET /api/leaderboard/global|weekly`, `GET /api/games/:id`, `GET /api/admin/players?q=`, `POST /api/admin/players/:id/suspend`, `GET|PUT /api/admin/balance`, `POST /api/admin/leaderboards/rebuild`, `GET /api/data`.
+`POST /api/auth/register|login|logout`, `GET|DELETE /api/me`, `POST /api/inventory/equip|unequip|discard`, `POST /api/character/skill|skills/reset|skin|path`, `GET /api/merchant`, `POST /api/merchant/buy|sell` (aussi en partie), `POST /api/craft/fuse` (aussi en partie), `GET /api/leaderboard/global|weekly`, `GET /api/games/:id`, `GET /api/admin/players?q=`, `POST /api/admin/players/:id/suspend`, `GET|PUT /api/admin/balance`, `POST /api/admin/leaderboards/rebuild`, `GET /api/data`.
 
 Socket.IO (jeton dans `auth.token`) :
 - Client → serveur : `party:create|join|leave|class|ready|difficulty|launch`, `chat:send`, `game:input` (déplacement, visée, attaque, `skill` 1-4, `upgrade` q/w/e/r, `equip`, `use`), `game:leave`, `net:ping`.

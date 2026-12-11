@@ -18,15 +18,17 @@ function goToNextRoom(sim) {
 
 test('salle terminée : porte ouverte, 2 objets et bonus d\'XP pour chaque joueur', () => {
   const sim = makeSim({ n: 2 });
+  const xp = sim.enemies.reduce((s, e) => s + e.xp, 0);
+  const gold = sim.enemies.reduce((s, e) => s + e.gold, 0);
   const events = clearRoom(sim);
   const ev = events.find((e) => e.type === 'roomCleared');
   assert.ok(ev);
   assert.equal(sim.phase, 'cleared');
   for (const pid of ['p0', 'p1']) {
-    assert.equal(ev.rewards[pid].loot.length, 2);
-    // 6 ennemis (100 XP) + 50 XP de bonus de salle
-    assert.equal(ev.rewards[pid].xp, 150);
-    assert.equal(ev.rewards[pid].gold, 34);
+    assert.ok(ev.rewards[pid].loot.length >= 2, '2 objets (+ une relique, parfois)');
+    // XP des ennemis + 50 XP de bonus de salle (salle 1, portail de départ)
+    assert.equal(ev.rewards[pid].xp, Math.round(xp + 50 * sim.factor));
+    assert.equal(ev.rewards[pid].gold, Math.round(gold));
   }
 });
 
@@ -35,7 +37,9 @@ test('la porte mène à la salle suivante quand les joueurs vivants l\'atteignen
   clearRoom(sim);
   const p = sim.players[0];
   p.x = sim.room.width - 1.5; p.y = sim.room.door.y + 1;
-  sim.step();
+  for (let i = 0; i < 10; i++) sim.step();
+  assert.equal(sim.roomIndex, 0, 'il faut rester 1 s devant le portail');
+  for (let i = 0; i < 15; i++) sim.step();
   assert.equal(sim.roomIndex, 1);
 });
 
@@ -53,31 +57,34 @@ test('entre deux salles : +30 % des PV max ; un joueur mort revient à 50 %', ()
 
 test('échec si tous les joueurs sont hors combat en même temps ; gains des salles terminées conservés', () => {
   const sim = makeSim({ n: 2 });
+  const xp = Math.round(sim.enemies.reduce((s, e) => s + e.xp, 0) + 50 * sim.factor);
   goToNextRoom(sim);
   for (const p of sim.players) { p.alive = false; p.hp = 0; }
   const events = sim.step();
   const end = events.find((e) => e.type === 'gameEnded');
   assert.equal(end.result.success, false);
   assert.equal(end.result.roomsCleared, 1);
-  assert.equal(end.result.players[0].xp, 150, 'seule la salle 1 terminée compte');
+  assert.equal(end.result.players[0].xp, xp, 'seule la salle 1 terminée compte');
 });
 
 test('PV des ennemis : facteur de salle × facteur coopératif', () => {
   const sim = makeSim({ n: 3 });
-  const b = sim.enemies.find((e) => e.type === 'brulegriffe');
-  assert.equal(b.maxHp, 40 * 1 * 2);
+  const plain = (s) => s.enemies.find((e) => !e.elite);
+  const t = (e) => data.enemies.types[e.type];
+  const b = plain(sim);
+  assert.equal(b.maxHp, Math.round(t(b).pv * sim.gate.factor * 2));
   goToNextRoom(sim);
-  const b2 = sim.enemies.find((e) => e.type === 'brulegriffe');
+  const b2 = plain(sim);
   // salle 2 : facteur de salle 1,3 × facteur du portail choisi (rang E à S)
-  assert.equal(b2.maxHp, Math.round(40 * 1.3 * sim.gate.factor * 2));
-  assert.equal(b2.attack, Math.round(12 * 1.3 * sim.gate.factor));
+  assert.equal(b2.maxHp, Math.round(t(b2).pv * 1.3 * sim.gate.factor * 2));
+  assert.equal(b2.attack, Math.round(t(b2).attaque * 1.3 * sim.gate.factor));
 });
 
 test('boss : PV ×1,5 à 2 joueurs et passage en phase 2 sous 50 %', () => {
   const sim = makeSim({ n: 2 });
   for (let i = 0; i < 4; i++) goToNextRoom(sim);
   assert.equal(sim.room.isBoss, true);
-  assert.equal(sim.boss.maxHp, Math.round(800 * sim.gate.factor * 1.5));
+  assert.equal(sim.boss.maxHp, Math.round(sim.bossDef.pv * sim.gate.factor * 1.5));
   sim.boss.hp = Math.floor(sim.boss.maxHp * 0.49);
   const events = sim.step();
   assert.ok(events.some((e) => e.type === 'bossPhase2'));
@@ -89,7 +96,7 @@ test('boss vaincu : victoire, 3 objets et score complet', () => {
   for (let i = 0; i < 4; i++) goToNextRoom(sim);
   const events = clearRoom(sim);
   const cleared = events.find((e) => e.type === 'roomCleared');
-  assert.equal(cleared.rewards.p0.loot.length, 3);
+  assert.ok(cleared.rewards.p0.loot.length >= 3, 'au moins 3 objets (plus selon la rareté du boss)');
   const end = events.find((e) => e.type === 'gameEnded');
   assert.equal(end.result.success, true);
   assert.equal(end.result.roomsCleared, 4);

@@ -3,15 +3,16 @@
 // Le service appelle ces fonctions puis écrit le résultat avec verrouillage optimiste (champ version).
 import { GameError } from './errors.js';
 import { addItem, removeFromSlot, consumeItem, sellValue, countItem } from './loot.js';
-import { levelForXp, playerStats } from './stats.js';
+import { levelForXp } from './stats.js';
 import { normalizeRanks, upgradeRanks, emptyRanks, pointsAvailable, skinAllowed, defaultSkin, characterRanks, evolutionTitle } from './skills.js';
+import { effectiveStats, normalizePaths, choosePath as choosePathRule, pendingPathChoices, EQUIP_TYPES } from './mods.js';
 
 export const CLASSES = ['guerrier', 'mage', 'archer', 'assassin', 'necromancien'];
 
 function newCharacter(cls, data) {
   return {
     xp: 0, level: 1, equipment: { ...data.rules.starter.equipment[cls] },
-    skillRanks: { ...emptyRanks(), q: 1 }, skin: defaultSkin(data.classes[cls]),
+    skillRanks: { ...emptyRanks(), q: 1 }, skin: defaultSkin(data.classes[cls]), paths: [null, null],
   };
 }
 
@@ -59,12 +60,16 @@ export function publicProfile(p0, data) {
   const characters = {};
   for (const [cls, c] of Object.entries(p.characters)) {
     const skillRanks = characterRanks(c);
+    const paths = normalizePaths(data.classes[cls], c.paths);
     characters[cls] = {
       ...c,
+      equipment: { weapon: null, armor: null, relic: null, ...c.equipment },
       skillRanks,
+      paths,
+      pathChoices: pendingPathChoices(data.classes[cls], paths, c.level, data.rules),
       skillPoints: pointsAvailable(skillRanks, c.level),
       skin: c.skin ?? defaultSkin(data.classes[cls]),
-      stats: playerStats(data, cls, c.level, c.equipment),
+      stats: effectiveStats(data, cls, c.level, c.equipment, paths),
       title: evolutionTitle(data.classes[cls], c.level, data.rules),
     };
   }
@@ -88,8 +93,8 @@ export function equip(p, cls, slotIndex, data) {
   const slot = p.inventory[slotIndex];
   if (!slot) throw new GameError('BAD_SLOT', 'Emplacement vide');
   const item = data.itemsById.get(slot.itemId);
-  if (item.type === 'consumable') throw new GameError('NOT_EQUIPABLE', 'Un consommable ne s\'équipe pas');
-  if (item.class !== cls) throw new GameError('WRONG_CLASS', `Objet non équipable par la classe ${data.classes[cls].name}`);
+  if (!EQUIP_TYPES.includes(item.type)) throw new GameError('NOT_EQUIPABLE', 'Cet objet ne s\'équipe pas');
+  if (item.type !== 'relic' && item.class !== cls) throw new GameError('WRONG_CLASS', `Objet non équipable par la classe ${data.classes[cls].name}`);
   const next = clone(p);
   const { inventory } = removeFromSlot(next.inventory, slotIndex, 1);
   next.inventory = inventory;
@@ -104,7 +109,7 @@ export function equip(p, cls, slotIndex, data) {
 
 export function unequip(p, cls, type, data) {
   assertClass(cls, data);
-  if (!['weapon', 'armor'].includes(type)) throw new GameError('BAD_SLOT', 'Emplacement d\'équipement invalide');
+  if (!EQUIP_TYPES.includes(type)) throw new GameError('BAD_SLOT', 'Emplacement d\'équipement invalide');
   const current = p.characters[cls].equipment[type];
   if (!current) throw new GameError('NOTHING_EQUIPPED', 'Rien n\'est équipé ici');
   const next = clone(p);
@@ -152,8 +157,24 @@ function equipById(p, cls, itemId, data) {
   const idx = p.inventory.findIndex((s) => s.itemId === itemId);
   if (idx === -1) return p; // objet converti en or (inventaire plein) : rien à équiper
   const item = data.itemsById.get(itemId);
-  if (!item || item.type === 'consumable' || item.class !== cls) return p;
+  if (!item || !EQUIP_TYPES.includes(item.type) || (item.type !== 'relic' && item.class !== cls)) return p;
   return equip(p, cls, idx, data);
+}
+
+/** Voie d'évolution : premier choix d'un palier gratuit, changement payant (rules.mods.respecCost). */
+export function choosePath(p, cls, tier, pathId, data) {
+  assertClass(cls, data);
+  const ch = p.characters[cls];
+  const current = normalizePaths(data.classes[cls], ch.paths);
+  const paths = choosePathRule(data.classes[cls], current, tier, pathId, ch.level, data.rules);
+  const next = clone(p);
+  if (current[tier] && current[tier] !== pathId) {
+    const cost = data.rules.mods.respecCost ?? 300;
+    if (next.gold < cost) throw new GameError('NOT_ENOUGH_GOLD', `Changer de voie coûte ${cost} or`, 409);
+    next.gold -= cost;
+  }
+  next.characters[cls].paths = paths;
+  return next;
 }
 
 // ---------- Forge : fusion de 3 objets identiques en rareté ----------
@@ -267,6 +288,7 @@ export function applyRewards(p, rewards, data) {
   let out = next;
   for (const itemId of rewards.equip ?? []) out = equipById(out, rewards.cls, itemId, data);
   if (rewards.skillRanks) out.characters[rewards.cls].skillRanks = normalizeRanks(rewards.skillRanks);
+  if (rewards.paths) out.characters[rewards.cls].paths = normalizePaths(data.classes[rewards.cls], rewards.paths);
   return finishRewards(out, rewards, convertedGold, levelBefore);
 }
 

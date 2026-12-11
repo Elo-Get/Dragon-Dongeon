@@ -100,6 +100,9 @@ export function createApp(deps) {
   app.post('/api/character/skills/reset', requireAuth, wrap(async (req, res) => {
     res.json(await players.resetSkills(req.user.playerId, parse(schemas.skillReset, req.body)));
   }));
+  app.post('/api/character/path', requireAuth, wrap(async (req, res) => {
+    res.json(await players.choosePath(req.user.playerId, parse(schemas.path, req.body)));
+  }));
   app.post('/api/character/skin', requireAuth, wrap(async (req, res) => {
     res.json(await players.setSkin(req.user.playerId, parse(schemas.skin, req.body)));
   }));

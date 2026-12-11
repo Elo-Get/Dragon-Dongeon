@@ -10,6 +10,7 @@ export const FX_LIFE = {
   warcry: 700, buff: 500, cast: 200, dash: 300, impact: 450, spinStart: 400, frost: 650, meteor: 700,
   shield: 450, lvl: 1600, rankUp: 700,
   evolve: 2200, stealth: 500, ambush: 450, flurry: 520, drain: 700, arise: 900, domain: 1300, ally: 220, gate: 900,
+  chest: 900, mimic: 900, dodge: 700, blink: 380, fuse: 400, roar: 900, bslash: 320,
 };
 
 const PALETTE = {
@@ -27,6 +28,7 @@ const PALETTE = {
   system: ['#e3f2ff', '#7cc4ff', '#3ea6ff'],
   neon: ['#ff7aa2', '#ff2e63', '#b3123f'],
 };
+const CHEST_FX = { bois: ['#d9a334', '#fff2b0', '#8a5a2b'], argent: ['#e6ecff', '#9aa3b5', '#ffffff'], or: ['#fff2b0', '#ffd54f', '#ffb300'], systeme: ['#e3f2ff', '#7cc4ff', '#3ea6ff'], eclat: ['#ff7aa2', '#ff2e63', '#b3123f'] };
 const DEATH_COLORS = { brulegriffe: PALETTE.fire, archerCendre: PALETTE.ash, pretreCendres: PALETTE.holy, boss: PALETTE.fire };
 
 export class Vfx {
@@ -82,6 +84,18 @@ export class Vfx {
         break;
       case 'holy':
         this.spawn({ x: x + rand(-2, 2), y: y + rand(-2, 2), vx: rand(-8, 8), vy: rand(-8, 8), life: rand(200, 400), size: rand(1, 2.4), color: pick(PALETTE.holy) });
+        break;
+      case 'void':
+        this.spawn({ x: x + rand(-2, 2), y: y + rand(-2, 2), vx: rand(-10, 10), vy: rand(-10, 10), life: rand(200, 380), size: rand(1.2, 2.6), color: pick(PALETTE.shadow) });
+        break;
+      case 'frost':
+        if (Math.random() < 0.7) this.spawn({ x, y, vx: rand(-8, 8), vy: rand(-8, 8), life: rand(180, 320), size: rand(1, 2), color: pick(PALETTE.frost), shape: 'shard' });
+        break;
+      case 'spore':
+        if (Math.random() < 0.5) this.spawn({ x, y, vx: rand(-12, 12), vy: rand(-20, 0), life: rand(300, 500), size: rand(1.5, 2.5), color: pick(PALETTE.nature), glow: false });
+        break;
+      case 'blood':
+        if (Math.random() < 0.6) this.spawn({ x, y, vx: rand(-6, 6), vy: rand(0, 30), life: rand(200, 360), size: rand(1.2, 2.2), color: pick(PALETTE.blood), glow: false });
         break;
       case 'ash':
         if (Math.random() < 0.6) this.smoke(x, y, 1, ['#6d6763', '#8a8480']);
@@ -215,7 +229,7 @@ export class Vfx {
         this.decal(f.x, f.y, f.r * T, 'rgba(150,230,255,0.45)', 2200);
         break;
       case 'meteor':
-        this.burst(f.x, f.y, 70, { colors: PALETTE.fire, speed: [80, 320], life: [400, 900], size: [2, 5] });
+        this.burst(f.x, f.y, 70, { colors: f.cols ?? PALETTE.fire, speed: [80, 320], life: [400, 900], size: [2, 5] });
         this.ring(f.x, f.y, f.r * T * 0.6, 30, { colors: PALETTE.fire, speed: [60, 140] });
         this.smoke(f.x, f.y, 18);
         this.decal(f.x, f.y, f.r * T * 1.1, 'rgba(20,8,4,0.8)', 5000);
@@ -223,7 +237,7 @@ export class Vfx {
         this.shake = Math.max(this.shake, 450);
         break;
       case 'boom':
-        this.burst(f.x, f.y, f.fire ? 50 : 34, { colors: PALETTE.fire, speed: [60, f.r * T * 4], life: [300, 650], size: [1.5, 4] });
+        this.burst(f.x, f.y, f.fire ? 50 : 34, { colors: f.cols ?? PALETTE.fire, speed: [60, f.r * T * 4], life: [300, 650], size: [1.5, 4] });
         this.smoke(f.x, f.y, f.fire ? 12 : 6);
         this.decal(f.x, f.y, f.r * T, 'rgba(25,10,5,0.6)', 3000);
         this.shake = Math.max(this.shake, f.fire ? 350 : 140);
@@ -249,12 +263,39 @@ export class Vfx {
         break;
       case 'death': {
         const big = f.type === 'boss';
-        this.burst(f.x, f.y, big ? 140 : 28, { colors: DEATH_COLORS[f.type] ?? PALETTE.ash, speed: [40, big ? 380 : 150], life: [400, big ? 1600 : 800], size: [1.5, big ? 6 : 3.5], up: 20 });
+        this.burst(f.x, f.y, big ? 140 : 28, { colors: f.cols ?? DEATH_COLORS[f.type] ?? PALETTE.ash, speed: [40, big ? 380 : 150], life: [400, big ? 1600 : 800], size: [1.5, big ? 6 : 3.5], up: 20 });
         this.smoke(f.x, f.y, big ? 30 : 6);
         for (let i = 0; i < (big ? 12 : 3); i++) this.spawn({ x: f.x + rand(-6, 6), y: f.y, vx: rand(-8, 8), vy: -rand(30, 60), life: rand(800, 1400), size: rand(2, 3.5), color: '#fff3c4', drag: 0.99 });
         if (big) this.shake = 900;
+        if (f.el) this.ring(f.x, f.y, 10, 24, { colors: PALETTE.gold, speed: [80, 180], life: [400, 700], shape: 'line' });
         break;
       }
+      case 'chest': {
+        const c = CHEST_FX[f.c] ?? PALETTE.gold;
+        this.burst(f.x, f.y - 4, f.c === 'bois' ? 18 : 40, { colors: c, speed: [40, 180], life: [400, 900], up: 60, g: 120 });
+        for (let i = 0; i < (f.c === 'bois' ? 4 : 10); i++) this.spawn({ x: f.x + rand(-6, 6), y: f.y - 6, vx: rand(-60, 60), vy: -rand(80, 180), life: rand(600, 1000), size: rand(2, 3), color: '#ffd54f', shape: 'coin', g: 360, drag: 0.99 });
+        if (f.c === 'systeme' || f.c === 'eclat') { this.ring(f.x, f.y, 6, 30, { colors: c, speed: [100, 220], life: [500, 900], shape: 'line' }); this.shake = Math.max(this.shake, 200); }
+        break;
+      }
+      case 'mimic':
+        this.burst(f.x, f.y, 30, { colors: PALETTE.neon, speed: [60, 200], life: [300, 600], shape: 'shard' });
+        this.shake = Math.max(this.shake, 300);
+        break;
+      case 'blink':
+        if (f.from) this.smoke(f.from[0], f.from[1], f.big ? 14 : 6, ['#140827', '#22103f', '#341a5e']);
+        this.ring(f.x, f.y, f.big ? 30 : 12, f.big ? 30 : 14, { colors: f.cols ?? PALETTE.shadow, speed: [-80, -30], life: [250, 450] });
+        break;
+      case 'fuse':
+        this.burst(f.x, f.y - 10, 8, { colors: PALETTE.fire, speed: [30, 90], life: [150, 300] });
+        break;
+      case 'roar':
+        this.ring(f.x, f.y, 20, f.small ? 20 : 40, { colors: f.cols ?? PALETTE.neon, speed: [160, 320], life: [400, 800], shape: 'line' });
+        this.shake = Math.max(this.shake, f.small ? 250 : 600);
+        break;
+      case 'bslash':
+        this.burst(f.x, f.y, 24, { colors: ['#ffffff', '#ff7aa2', '#ff2e63'], speed: [80, 220], life: [200, 400], shape: 'line' });
+        this.shake = Math.max(this.shake, 200);
+        break;
       case 'summon':
         this.ring(f.x, f.y, 30, 40, { colors: PALETTE.holy.concat(PALETTE.fire), speed: [-90, -40], life: [400, 800] });
         break;
@@ -332,7 +373,7 @@ export class Vfx {
           const y = f.y - k * 26;
           const x = f.x + (f.drift ?? 0) * k * 14;
           ctx.strokeText(f.v, x, y);
-          ctx.fillStyle = f.t === 'p' ? '#ff5252' : f.t === 'c' ? '#ff2e63' : (f.v >= 40 ? '#ffd54f' : '#fff3c4');
+          ctx.fillStyle = f.t === 'p' ? '#ff5252' : f.t === 'c' ? '#ff2e63' : f.t === 'b' ? '#ff8a3d' : f.t === 't' ? '#c8ff7a' : (f.v >= 40 ? '#ffd54f' : '#fff3c4');
           ctx.fillText(f.v, x, y);
           break;
         }
@@ -357,6 +398,56 @@ export class Vfx {
           ctx.fill();
           ctx.restore();
           ctx.globalCompositeOperation = 'source-over';
+          break;
+        }
+        case 'dodge':
+          ctx.font = '10px "Press Start 2P", monospace';
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = '#000c';
+          ctx.strokeText('ESQUIVE', f.x, f.y - k * 22);
+          ctx.fillStyle = '#9fe7ff';
+          ctx.fillText('ESQUIVE', f.x, f.y - k * 22);
+          break;
+        case 'mimic':
+          ctx.font = '12px "Press Start 2P", monospace';
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = '#000c';
+          ctx.strokeText('!!', f.x, f.y - 24 - k * 10);
+          ctx.fillStyle = '#ff2e63';
+          ctx.fillText('!!', f.x, f.y - 24 - k * 10);
+          break;
+        case 'chest':
+          ctx.strokeStyle = `rgba(255,213,79,${a})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(f.x, f.y, 6 + k * 40, 0, TAU); ctx.stroke();
+          break;
+        case 'blink':
+          if (f.from) {
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = `rgba(178,107,255,${a * 0.8})`;
+            ctx.lineWidth = (f.big ? 6 : 3) * a + 1;
+            ctx.beginPath(); ctx.moveTo(f.from[0], f.from[1]); ctx.lineTo(f.x, f.y); ctx.stroke();
+            ctx.globalCompositeOperation = 'source-over';
+          }
+          break;
+        case 'roar':
+          for (let i = 0; i < 3; i++) {
+            const kk = Math.min(1, k * 1.2 + i * 0.15);
+            ctx.strokeStyle = `rgba(255,46,99,${(1 - kk) * 0.8})`;
+            ctx.lineWidth = 5 - i * 1.5;
+            ctx.beginPath(); ctx.arc(f.x, f.y, 20 + kk * (f.small ? 90 : 180), 0, TAU); ctx.stroke();
+          }
+          break;
+        case 'bslash': {
+          const r = (f.r ?? 1.5) * T;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = `rgba(255,120,160,${a})`;
+          ctx.lineWidth = 6 * a + 1;
+          ctx.beginPath(); ctx.arc(f.x, f.y, r * (0.6 + 0.4 * k), -2.4, 0.8); ctx.stroke();
+          ctx.restore();
           break;
         }
         case 'warcry':

@@ -1,7 +1,7 @@
 // Profil, inventaire, équipement et marchand (UC-06, UC-07).
 // Écritures avec verrouillage optimiste : un conflit de version annule l'opération (aucune modification).
 import { GameError } from '../game/errors.js';
-import { ensureCharacters, publicProfile, equip, unequip, discard, buy, sell, merchantStock, upgradeSkill, resetSkills, setSkin, fuse } from '../game/player.js';
+import { ensureCharacters, publicProfile, equip, unequip, discard, buy, sell, merchantStock, upgradeSkill, resetSkills, setSkin, fuse, choosePath } from '../game/player.js';
 
 export class PlayerService {
   constructor({ repo, registry, data }) {
@@ -65,6 +65,10 @@ export class PlayerService {
 
   resetSkills(playerId, { cls }) {
     return this.#mutate(playerId, (p) => resetSkills(p, cls, this.data));
+  }
+
+  choosePath(playerId, { cls, tier, path }) {
+    return this.#mutate(playerId, (p) => choosePath(p, cls, tier, path, this.data));
   }
 
   setSkin(playerId, { cls, skin }) {

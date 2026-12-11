@@ -64,6 +64,18 @@ export function rollLoot(rng, data, cls, context, rareMult = 1) {
 }
 
 /**
+ * Relique (objet de tout porteur, effets passifs) d'au moins la rareté minRarity.
+ * Mêmes chances relatives que l'équipement, multipliées par rareMult.
+ */
+export function rollRelic(rng, data, minRarity = 'commun', rareMult = 1) {
+  const weights = Object.fromEntries(Object.entries(rarityWeights(data, 'salle', rareMult))
+    .filter(([r, w]) => w > 0 && rarityAtLeast(data, r, minRarity) && data.relicsBy[r]?.length));
+  const rarity = Object.keys(weights).length ? rng.weighted(weights) : minRarity;
+  const list = data.relicsBy[rarity] ?? data.relicsBy.commun;
+  return rng.pick(list).id;
+}
+
+/**
  * Matériaux de fusion gagnés en fin de salle (en plus des objets) :
  * [min, max] = quantité aléatoire, nombre < 1 = probabilité d'en obtenir un.
  */
