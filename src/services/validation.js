@@ -8,6 +8,10 @@ const CLS = z.enum(Object.keys(GAME.classes));
 const DIFFICULTY = z.enum(Object.keys(GAME.rules.gates.difficulties));
 
 const finite = z.number().finite();
+const SLOT_MAX = (GAME.rules.inventory?.slots ?? 30) - 1;
+const SLOT = z.number().int().min(0).max(SLOT_MAX);
+const EQUIP_SLOT = z.enum(['weapon', 'offhand', 'helmet', 'armor', 'legs', 'relic']);
+const ITEM_ID = z.string().regex(/^[a-z0-9-]{1,40}$/);
 
 export const schemas = {
   register: z.object({
@@ -16,13 +20,15 @@ export const schemas = {
   }).strict(),
   login: z.object({ pseudo: z.string().min(1).max(16), password: z.string().min(1).max(72) }).strict(),
   deleteAccount: z.object({ password: z.string().min(1).max(72), confirm: z.literal('SUPPRIMER') }).strict(),
-  equip: z.object({ cls: CLS, slotIndex: z.number().int().min(0).max(29) }).strict(),
-  unequip: z.object({ cls: CLS, type: z.enum(['weapon', 'armor', 'relic']) }).strict(),
+  equip: z.object({ cls: CLS, slotIndex: SLOT }).strict(),
+  unequip: z.object({ cls: CLS, type: EQUIP_SLOT }).strict(),
   path: z.object({ cls: CLS, tier: z.union([z.literal(0), z.literal(1)]), path: z.string().regex(/^[A-Za-z0-9-]{1,30}$/) }).strict(),
-  discard: z.object({ slotIndex: z.number().int().min(0).max(29), qty: z.number().int().min(1).max(10).default(1) }).strict(),
+  discard: z.object({ slotIndex: SLOT, qty: z.number().int().min(1).max(10).default(1) }).strict(),
   buy: z.object({ itemId: z.string().min(1).max(40), qty: z.number().int().min(1).max(10).default(1) }).strict(),
-  sell: z.object({ slotIndex: z.number().int().min(0).max(29), qty: z.number().int().min(1).max(10).default(1) }).strict(),
-  fuse: z.object({ slots: z.array(z.number().int().min(0).max(29)).length(3) }).strict(),
+  sell: z.object({ slotIndex: SLOT, qty: z.number().int().min(1).max(10).default(1) }).strict(),
+  fuse: z.object({ slots: z.array(SLOT).length(3) }).strict(),
+  donReroll: z.object({ cls: CLS }).strict(),
+  backpack: z.object({}).strict(),
   skillUpgrade: z.object({ cls: CLS, slot: z.enum(['q', 'w', 'e', 'r']) }).strict(),
   skillReset: z.object({ cls: CLS }).strict(),
   skin: z.object({ cls: CLS, skin: z.string().regex(/^[a-z0-9-]{1,30}$/) }).strict(),
@@ -45,7 +51,14 @@ export const schemas = {
   partyReady: z.object({ ready: z.boolean() }).strict(),
   partyDifficulty: z.object({ difficulty: DIFFICULTY }).strict(),
   partyTier: z.object({ tier: z.number().int().min(1).max(100) }).strict(),
-  enchant: z.object({ cls: CLS, slot: z.enum(['weapon', 'armor', 'relic']) }).strict(),
+  enchant: z.object({ cls: CLS, slot: EQUIP_SLOT }).strict(),
+  // échange entre joueurs du même salon : objets (emplacement d'inventaire + quantité) et or
+  tradeOpen: z.object({ with: z.string().min(1).max(64) }).strict(),
+  tradeOffer: z.object({
+    items: z.array(z.object({ itemId: ITEM_ID, qty: z.number().int().min(1).max(99).default(1) }).strict()).max(8),
+    gold: z.number().int().min(0).max(10_000_000).default(0),
+  }).strict(),
+  tradeReady: z.object({ ready: z.boolean() }).strict(),
   mastery: z.object({ cls: CLS, node: z.string().regex(/^[A-Za-z0-9-]{1,30}$/) }).strict(),
   masteryReset: z.object({ cls: CLS }).strict(),
   chat: z.object({ text: z.string().trim().min(1).max(200) }).strict(),
@@ -54,10 +67,11 @@ export const schemas = {
     move: z.object({ x: finite.min(-1.001).max(1.001), y: finite.min(-1.001).max(1.001) }).strict().optional(),
     aim: z.object({ x: finite.min(-2).max(60), y: finite.min(-2).max(45) }).strict().optional(),
     attack: z.boolean().optional(),
-    skill: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional(),
+    skill: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).optional(),
     use: z.enum(['potion-soin', 'elixir-force']).optional(),
     upgrade: z.enum(['q', 'w', 'e', 'r']).optional(),
-    equip: z.string().regex(/^[a-z0-9-]{1,40}$/).optional(),
+    equip: ITEM_ID.optional(),
+    drop: ITEM_ID.optional(),
     path: z.object({ t: z.union([z.literal(0), z.literal(1)]), id: z.string().regex(/^[A-Za-z0-9-]{1,30}$/) }).strict().optional(),
   }).strict(),
 };

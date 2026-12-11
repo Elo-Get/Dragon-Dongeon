@@ -74,7 +74,12 @@
         <div class="panel grow">
           <div class="row"><h3>Équipement</h3><select id="char-class"></select></div>
           <div id="char-stats"></div>
-          <div id="char-equipment" class="equip"></div>
+          <div id="char-equipment" class="equip six"></div>
+          <p class="hint">Tout équipement se porte, quelle que soit sa classe : hors de son domaine, il est moins efficace mais apporte les bonus de son domaine (et une arme donne sa compétence d'arme).</p>
+          <h3 style="margin-top:16px">Don <small class="hint">(passif unique de ce personnage)</small></h3>
+          <div id="char-don"></div>
+          <h3 style="margin-top:16px">Sac de donjon <small class="hint">(objets rapportables par expédition)</small></h3>
+          <div id="char-backpack"></div>
           <h3 style="margin-top:16px">Voies d'évolution <small class="hint">(singularité)</small></h3>
           <div id="char-paths" class="paths-grid"></div>
           <h3 style="margin-top:16px">Enchantement <small class="hint">(+1 à +15 par emplacement)</small></h3>
@@ -98,7 +103,7 @@
     </div>
 
     <div class="tab" id="tab-merchant">
-      <p>Le marchand vend les équipements communs et rares de toutes les classes, ainsi que les consommables. Il rachète vos objets à <b id="sell-ratio"></b> de leur valeur. Les objets épiques, légendaires et mythiques ne s'obtiennent qu'en butin ou à la forge.</p>
+      <p>Le marchand ne vend que l'équipement commun (arme, arme secondaire, casque, plastron, jambières) et les consommables. Il rachète vos objets à <b id="sell-ratio"></b> de leur valeur. Tout objet rare ou mieux s'obtient en butin, à la forge ou par échange avec un autre joueur.</p>
       <div class="row wrap">
         <div class="panel grow2"><h3>À vendre</h3><div id="merchant-stock" class="stock"></div></div>
         <div class="panel grow"><h3>Vos objets</h3><div id="merchant-inventory" class="stock"></div></div>
@@ -193,6 +198,9 @@
           <button id="btn-leave" class="link">Quitter le groupe</button>
         </div>
         <p id="lobby-error" class="error"></p>
+        <h3>Échange d'objets</h3>
+        <p class="hint">Proposez un échange à un membre du salon : chacun dépose des objets et de l'or, puis valide. Toute modification annule les validations. Les objets uniques sont liés au compte.</p>
+        <div id="lobby-trade"></div>
       </div>
       <div class="panel chat-panel">
         <h3>Chat du groupe</h3>

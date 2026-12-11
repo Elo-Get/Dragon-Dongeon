@@ -11,6 +11,7 @@ import { countItem } from '../game/loot.js';
 import { GameError } from '../game/errors.js';
 import { characterRanks } from '../game/skills.js';
 import { ensureCharacters } from '../game/player.js';
+import { EQUIP_TYPES } from '../game/mods.js';
 import { unlockedTier } from '../game/progression.js';
 import { K } from '../redis/keys.js';
 import { metrics } from '../util/metrics.js';
@@ -72,6 +73,8 @@ export class GameManager {
         paths: ch.paths ?? [null, null],
         mastery: ch.mastery ?? {},
         enchant: ch.enchant ?? {},
+        don: ch.don ?? null,
+        backpackLevel: doc.backpackLevel ?? 0,
         skin: ch.skin,
         bag,
         consumables: {
@@ -100,6 +103,8 @@ export class GameManager {
       host: this.instanceId,
       players: sim.players.map((p) => ({ playerId: p.playerId, pseudo: p.pseudo, cls: p.cls, level: p.level, skin: p.skin })),
       roomIndex: 0,
+      floor: sim.floor,
+      floors: sim.floors,
       room: publicRoom(sim.room),
       difficulty: sim.difficulty,
       tier: sim.tier,
@@ -117,7 +122,8 @@ export class GameManager {
     const bag = [];
     for (const s of doc.inventory) {
       const it = this.data.itemsById.get(s.itemId);
-      if (it && (it.type === 'relic' || ((it.type === 'weapon' || it.type === 'armor') && it.class === cls))) for (let i = 0; i < s.qty; i++) bag.push(s.itemId);
+      // tout équipement se porte (hors de sa classe, avec une efficacité réduite)
+      if (it && EQUIP_TYPES.includes(it.type)) for (let i = 0; i < s.qty; i++) bag.push(s.itemId);
       // (les objets de niveau trop élevé sont filtrés par la simulation)
     }
     return bag;
@@ -187,7 +193,7 @@ export class GameManager {
   #handleEvent(g, ev) {
     switch (ev.type) {
       case 'roomStarted':
-        this.io.to(g.room).emit('game:room', { roomIndex: ev.roomIndex, room: ev.room, rank: ev.rank, path: ev.path, total: ev.total, tier: ev.tier, event: ev.event });
+        this.io.to(g.room).emit('game:room', { roomIndex: ev.roomIndex, floor: ev.floor, floors: ev.floors, room: ev.room, rank: ev.rank, path: ev.path, total: ev.total, tier: ev.tier, event: ev.event });
         this.parties.touch(g.code).catch(() => {});
         break;
       case 'roomCleared': {
@@ -196,11 +202,19 @@ export class GameManager {
           this.#save(g, pid, r);
           loot[pid] = { xp: r.xp, gold: r.gold, loot: r.loot, materials: r.materials ?? [] };
         }
-        this.io.to(g.room).emit('game:event', { type: 'roomCleared', roomIndex: ev.roomIndex, isBoss: ev.isBoss, rank: ev.rank, rewards: loot });
+        this.io.to(g.room).emit('game:event', { type: 'roomCleared', roomIndex: ev.roomIndex, floor: ev.floor, floors: ev.floors, stairs: ev.stairs, isBoss: ev.isBoss, rank: ev.rank, rewards: loot });
         break;
       }
       case 'playerEquipped':
         this.#save(g, ev.playerId, ev.save);
+        break;
+      case 'lootDropped':
+        // objet abandonné : retiré de l'inventaire sauvegardé s'il y était déjà
+        if (ev.save) this.#save(g, ev.playerId, ev.save);
+        this.io.to(`player:${ev.playerId}`).emit('game:event', { type: 'lootDropped', itemId: ev.itemId });
+        break;
+      case 'packFull':
+        this.io.to(`player:${ev.playerId}`).emit('game:event', ev);
         break;
       case 'loadout':
         // n'intéresse que le joueur concerné

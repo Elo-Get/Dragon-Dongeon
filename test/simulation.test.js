@@ -1,12 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { data, makeSim, playBots } from './helpers.js';
+import { data, makeSim, playBots, clearAll } from './helpers.js';
 import { replayGame, sameResult } from '../src/game/replay.js';
 
 function clearRoom(sim) {
-  for (const e of sim.enemies) e.hp = 0;
-  if (sim.boss) sim.boss.hp = 0;
-  return sim.step();
+  return clearAll(sim);
 }
 
 function goToNextRoom(sim) {
@@ -16,7 +14,7 @@ function goToNextRoom(sim) {
   while (sim.roomIndex === idx && !sim.ended && guard++ < 800) sim.step(); // 30 s d'attente maximum devant les portails
 }
 
-test('salle terminée : porte ouverte, 2 objets et bonus d\'XP pour chaque joueur', () => {
+test('salle terminée : porte ouverte, butin rare (au plus 1 objet + une relique parfois) et bonus d\'XP', () => {
   const sim = makeSim({ n: 2 });
   const xp = sim.enemies.reduce((s, e) => s + e.xp, 0);
   const gold = sim.enemies.reduce((s, e) => s + e.gold, 0);
@@ -25,10 +23,13 @@ test('salle terminée : porte ouverte, 2 objets et bonus d\'XP pour chaque joueu
   assert.ok(ev);
   assert.equal(sim.phase, 'cleared');
   for (const pid of ['p0', 'p1']) {
-    assert.ok(ev.rewards[pid].loot.length >= 2, '2 objets (+ une relique, parfois)');
+    assert.ok(ev.rewards[pid].loot.length <= data.rules.loot.perRoom + 1, 'butin limité');
     // XP des ennemis + 50 XP de bonus de salle (salle 1, portail de départ)
-    assert.equal(ev.rewards[pid].xp, Math.round(xp + 50 * sim.factor));
-    assert.equal(ev.rewards[pid].gold, Math.round(gold));
+    const mx = 1 + (sim.byId.get(pid).mods.xp ?? 0);
+    assert.equal(ev.rewards[pid].xp, Math.round((xp + 50 * sim.factor) * mx));
+    // le don (passif unique) peut augmenter l'or gagné
+    const g = sim.byId.get(pid).mods.gold ?? 0;
+    assert.equal(ev.rewards[pid].gold, Math.round(gold * (1 + g)));
   }
 });
 
@@ -75,9 +76,10 @@ test('PV des ennemis : facteur de salle × facteur coopératif', () => {
   assert.equal(b.maxHp, Math.round(t(b).pv * sim.gate.factor * 2));
   goToNextRoom(sim);
   const b2 = plain(sim);
-  // salle 2 : facteur de salle 1,3 × facteur du portail choisi (rang E à S)
-  assert.equal(b2.maxHp, Math.round(t(b2).pv * 1.3 * sim.gate.factor * 2));
-  assert.equal(b2.attack, Math.round(t(b2).attaque * 1.3 * sim.gate.factor));
+  // salle 2 : facteur de salle (1 + perRoom) × facteur du portail choisi (rang E à S)
+  const k = 1 + data.enemies.roomFactor.perRoom;
+  assert.equal(b2.maxHp, Math.round(t(b2).pv * k * sim.gate.factor * 2));
+  assert.equal(b2.attack, Math.round(t(b2).attaque * k * sim.gate.factor));
 });
 
 test('boss : PV ×1,5 à 2 joueurs et passage en phase 2 sous 50 %', () => {
@@ -91,12 +93,12 @@ test('boss : PV ×1,5 à 2 joueurs et passage en phase 2 sous 50 %', () => {
   assert.equal(sim.boss.phase, 2);
 });
 
-test('boss vaincu : victoire, 3 objets et score complet', () => {
+test('boss vaincu : victoire, butin garanti et score complet', () => {
   const sim = makeSim({ n: 1 });
   for (let i = 0; i < sim.roomsTotal; i++) goToNextRoom(sim);
   const events = clearRoom(sim);
   const cleared = events.find((e) => e.type === 'roomCleared');
-  assert.ok(cleared.rewards.p0.loot.length >= 3, 'au moins 3 objets (plus selon la rareté du boss)');
+  assert.ok(cleared.rewards.p0.loot.length >= data.rules.loot.boss, 'butin du boss (plus selon sa rareté)');
   const end = events.find((e) => e.type === 'gameEnded');
   assert.equal(end.result.success, true);
   assert.equal(end.result.roomsCleared, sim.roomsTotal);
@@ -117,14 +119,15 @@ test('déconnexion : retrait après 60 s, reconnexion possible avant', () => {
   assert.equal(removed, true);
 });
 
-test('partie jouée par 4 bots de niveau 10 : 6 salles puis le boss, ~3 000 à 5 000 XP par joueur', () => {
-  const sim = makeSim({ n: 4, level: 10, seed: 2026 });
-  assert.equal(sim.roomsTotal, 6);
+test('partie jouée par 4 bots de niveau 10 : 9 salles (étages compris) puis le boss', () => {
+  const sim = makeSim({ n: 4, level: 10, seed: 2027 });
+  assert.equal(sim.roomsTotal, data.rules.dungeon.roomsByParty['4']);
   playBots(sim, { seed: 4, maxSeconds: 900 });
+  assert.ok(sim.dungeon.rooms.some((r) => r.floor > 0), 'au moins une salle à étages, descendue par les bots');
   assert.equal(sim.result.success, true);
   for (const p of sim.result.players) {
-    assert.ok(p.xp > 2500 && p.xp < 6000, `xp ${p.xp}`);
-    assert.ok(p.gold > 600 && p.gold < 2500, `or ${p.gold}`);
+    assert.ok(p.xp > 4000 && p.xp < 14000, `xp ${p.xp}`);
+    assert.ok(p.gold > 1200 && p.gold < 8000, `or ${p.gold}`);
   }
 });
 

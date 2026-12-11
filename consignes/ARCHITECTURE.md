@@ -53,14 +53,15 @@ scripts/              bench, charge, sauvegarde/restauration, ngrok (start-publi
 3. **Boucle.** Toutes les 50 ms : `sim.step(inputs)`, puis `sim.snapshot()` est diffusé. Les entrées des clients sont validées par zod, puis appliquées au tick suivant.
 4. **Salles.**
    - `#enterRoom()` génère la salle avec `generateRoom()` (dungeon.js), à partir de la graine, de l'index, du rang du portail et de l'événement mystère.
-   - Le nombre de salles avant le boss vient de `roomsForParty(n)` : 1 joueur → 3, 4 joueurs → 6.
+   - Le nombre de salles, boss compris, vient de `roomsForParty(n)` : 1 joueur → 6, 4 joueurs → 9.
+   - **Étages** : `#enterRoom(index, …, floor)` peut produire une salle de 2 ou 3 étages (`sim.floor`, `sim.floors`). Une fois un étage nettoyé, la phase passe à `stairs` : un joueur qui reste 1 s sur l'escalier, ou l'attente de 20 s, déclenche `floorDescend` et regénère la même salle à l'étage suivant. Les portails, `roomsCleared` et le chemin (`path`) ne changent qu'au dernier étage. Les graines du butin et les identifiants de coffres incluent l'étage.
    - Les ennemis sont renforcés par `tierScaling(tier)` et `partyScaling(n)`.
-5. **Fin de salle.** XP et or sont sauvegardés à chaque salle (`finalSave` / `applyRewards`). Tuer le boss renvoie `tierCleared`, ce qui débloque le palier suivant.
+5. **Fin de salle.** XP et or sont sauvegardés à chaque salle (`finalSave` / `applyRewards`). Les objets passent par le **sac de donjon** (`p.packCap`, voir `backpackCapacity`) : un objet en trop émet `packFull` et n'est pas gagné. L'entrée `drop` abandonne un objet du sac (`lootDropped`). Tuer le boss renvoie `tierCleared`, ce qui débloque le palier suivant.
 6. **Rejouabilité.** `record()` enregistre la graine et les entrées. `replay.js` doit retrouver exactement le même résultat. **Si vous ajoutez du hasard ou un paramètre de partie, passez-le dans `record()` et `replay.js`.**
 
 ## Instantanés (réseau)
 
-`snapshot()` produit des objets compacts aux clés courtes : `p` joueurs, `e` ennemis, `ch` coffres, `ev` événement mystère `{id, w, n, esc}`. Le client les lit dans `game.js`. Pour ajouter un champ, ajoutez-le des deux côtés et gardez les noms courts : l'instantané part 20 fois par seconde à chaque joueur.
+`snapshot()` produit des objets compacts aux clés courtes : `p` joueurs, `e` ennemis, `ch` coffres, `ev` événement mystère `{id, w, n, esc}`, `fl`/`fn` étage courant et nombre d'étages, `sl` compte à rebours de l'escalier. Par joueur : `cd[5]` recharge de la compétence d'arme (−1 si aucune), `mo` élan du don, `tn` provocation active. Par ennemi : `q` IQ (si ≥ 2) et `tb` provoqué. Le client les lit dans `game.js`. Pour ajouter un champ, ajoutez-le des deux côtés et gardez les noms courts : l'instantané part 20 fois par seconde à chaque joueur.
 
 ## Progression long terme (progression.js)
 
@@ -83,3 +84,10 @@ Toutes les stats finales passent par `effectiveStats()` dans `mods.js`. Un nouve
 - `game.js` contient la classe `Game` : `act(action)` est le point d'entrée unique de toutes les actions, qu'elles viennent du clavier, de la souris ou de la manette. `pollGamepad()` lit la manette (mapping « standard »).
 - Pour une nouvelle action : déclarez-la dans `keybinds.js` (`ACTIONS`), puis traitez-la dans `act()`, puis ajoutez un bouton de manette dans `pollGamepad()` si c'est utile.
 - HUD : les éléments en surimpression évitent le bas de l'écran, réservé à la barre de sorts. La caméra garde une marge (`padT`) sous la barre du haut. Respectez ces zones pour ne pas masquer la carte.
+
+## Équipement, affinité, dons et échanges
+
+- **Équipement** : 6 emplacements (`EQUIP_TYPES`, mods.js). `characterMods()` applique l'affinité (`affinity()`, `rules.affinity`) et ajoute le trait de domaine des objets d'une autre classe. `weaponSkill()` (skills.js) donne la compétence d'arme, utilisée avec l'entrée `skill: 5`.
+- **Dons** : `src/game/dons.js`. Le profil garde `don: { id, res }`, et la simulation reçoit le don dans le chargement du joueur. `donMods()` met les bonus à l'échelle du rang. Les bonus conditionnels (seul ou en groupe, PV bas, élan) sont évalués dans `#attackValue` (simulation.js).
+- **Sac de donjon** : `profile.backpackLevel`, amélioré par `POST /api/backpack/upgrade` (playerService).
+- **Échanges** : les événements socket `trade:*` gardent l'offre de chaque joueur dans Redis (`partyTrade`). Quand les deux ont validé, `players.trade()` relit les deux profils, vérifie les offres et écrit les deux joueurs d'un coup (`repo.replacePlayers`, une transaction Mongo).

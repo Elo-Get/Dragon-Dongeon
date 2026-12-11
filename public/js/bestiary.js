@@ -503,7 +503,119 @@ function demon(ctx, o, P, C, opt) {
   if (opt.p2 && Math.random() < 0.3) glowDot(ctx, (Math.random() - 0.5) * 12, -8 - Math.random() * 10, 1, P[2], 6, false);
 }
 
-const FAMILIES = { hound, skeleton, priest, imp, slime, mushroom: slime, bat, golem, spider, wraith, brute, knight, eye, mimic, dragon, goblin, treant, serpent, demon };
+// ---- familles ajoutées (désert, abysses, cieux)
+function scarab(ctx, o, P, C) {
+  const t = o.t; const w = o.walk * 2; const k = atkK(o, 0.3);
+  shadow(ctx, 7, 11);
+  ctx.strokeStyle = C(P[1]); ctx.lineWidth = 1.5;
+  for (let i = 0; i < 3; i++) for (const sd of [-1, 1]) { // six pattes qui trottinent
+    const ph = Math.sin(w + i * 2 + (sd > 0 ? Math.PI : 0)) * (o.moving ? 2 : 0.4);
+    ctx.beginPath(); ctx.moveTo(-4 + i * 4, 0); ctx.lineTo(-6 + i * 5 + ph, 5 * sd > 0 ? 7 : 6); ctx.stroke();
+  }
+  ell(ctx, 0, -3, 10, 7.5, C(P[0]));
+  ctx.fillStyle = C(P[1]); ctx.fillRect(-0.6, -10, 1.2, 14); // séparation des élytres
+  ell(ctx, -4, -6, 3, 2, C(shade(P[0], 0.35)), -0.4);
+  const fx = facing(o);
+  ell(ctx, fx * 9, -4, 4, 3.5, C(P[1]));
+  const pin = k !== null ? Math.sin(k * Math.PI) * 3 : Math.sin(t * 5) * 0.6;
+  ctx.fillStyle = C(P[1]);
+  for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(fx * 11, -5 + sd); ctx.lineTo(fx * (15 + pin), -5 + sd * (3 + pin * 0.5)); ctx.lineTo(fx * 12, -4 + sd * 2); ctx.fill(); }
+  glowDot(ctx, fx * 10, -5, 1, P[2], 8, o.hurt);
+}
+
+function harpy(ctx, o, P, C) {
+  const t = o.t; const k = atkK(o, 0.35);
+  const hover = Math.sin(t * 5) * 2.5;
+  shadow(ctx, 10, 7);
+  ctx.save(); ctx.translate(0, -10 + hover);
+  const flap = Math.sin(t * 14) * 0.6;
+  for (const sd of [-1, 1]) { // ailes
+    ctx.save(); ctx.scale(sd, 1); ctx.rotate(-0.3 + flap);
+    ctx.beginPath(); ctx.moveTo(2, -2); ctx.quadraticCurveTo(14, -12, 20, -4); ctx.lineTo(16, -1); ctx.lineTo(18, 3); ctx.lineTo(12, 1); ctx.lineTo(12, 5); ctx.closePath();
+    ctx.fillStyle = C(P[1]); ctx.fill();
+    ctx.fillStyle = C(P[2]); ctx.fillRect(10, -5, 6, 1);
+    ctx.restore();
+  }
+  ell(ctx, 0, 0, 4.5, 6.5, C(P[0]));
+  circ(ctx, 0, -8.5, 4, C(shade(P[0], 0.2)));
+  ctx.fillStyle = C(P[1]); ctx.beginPath(); ctx.moveTo(-4, -10); ctx.lineTo(0, -15); ctx.lineTo(4, -10); ctx.fill(); // crête
+  glowDot(ctx, facing(o) * 1.8, -9, 0.9, P[2], 8, o.hurt);
+  const claw = k !== null ? Math.sin(k * Math.PI) * 5 : 0;
+  ctx.fillStyle = C('#f2e6d0');
+  for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sd * 2, 6); ctx.lineTo(sd * 3 + facing(o) * claw, 10 + claw * 0.4); ctx.lineTo(sd * 1, 7); ctx.fill(); }
+  ctx.restore();
+}
+
+function crab(ctx, o, P, C) {
+  const t = o.t; const w = o.walk * 2.4; const k = atkK(o, 0.3);
+  shadow(ctx, 8, 13);
+  ctx.strokeStyle = C(P[1]); ctx.lineWidth = 1.6;
+  for (let i = 0; i < 3; i++) for (const sd of [-1, 1]) {
+    const ph = Math.sin(w + i * 1.7) * (o.moving ? 1.6 : 0.3);
+    ctx.beginPath(); ctx.moveTo(sd * (5 + i * 2), 0); ctx.lineTo(sd * (10 + i * 2) + ph, 7); ctx.stroke();
+  }
+  ell(ctx, 0, -3, 11, 7, C(P[0]));
+  ctx.fillStyle = C(shade(P[0], -0.2)); ctx.fillRect(-9, -1, 18, 2);
+  for (const sd of [-1, 1]) { // yeux pédonculés
+    ctx.fillStyle = C(P[1]); ctx.fillRect(sd * 3 - 0.5, -13, 1, 4);
+    glowDot(ctx, sd * 3, -13.5, 1.2, P[2], 8, o.hurt);
+  }
+  const snap = k !== null ? Math.sin(k * Math.PI) : Math.max(0, Math.sin(t * 2)) * 0.2;
+  for (const sd of [-1, 1]) { // pinces
+    ctx.save(); ctx.translate(sd * 11, -8); ctx.scale(sd, 1);
+    ell(ctx, 3, -1, 5, 4, C(P[0]));
+    ctx.fillStyle = C(shade(P[0], 0.15));
+    ctx.beginPath(); ctx.moveTo(5, -3); ctx.lineTo(10, -4 - snap * 3); ctx.lineTo(7, -1); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(5, 1); ctx.lineTo(10, 1 + snap * 2); ctx.lineTo(7, -0.5); ctx.fill();
+    ctx.restore();
+  }
+}
+
+function elemental(ctx, o, P, C, opt) {
+  const t = o.t; const k = atkK(o, 0.35);
+  const hover = Math.sin(t * 3) * 2;
+  shadow(ctx, 10, 9);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(0, -10 + hover, 2, 0, -10 + hover, 16);
+  g.addColorStop(0, `${P[2]}aa`); g.addColorStop(1, `${P[2]}00`);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -10 + hover, 16, 0, TAU); ctx.fill();
+  ctx.restore();
+  // fragments en orbite autour d'un noyau
+  for (let i = 0; i < 5; i++) {
+    const a = t * 2.2 + (i / 5) * TAU;
+    const r = 9 + (k !== null ? k * 6 : 0);
+    rr(ctx, Math.cos(a) * r - 2, -10 + hover + Math.sin(a) * r * 0.5 - 2, 4, 4, 1, C(i % 2 ? P[0] : P[1]));
+  }
+  ctx.save(); ctx.translate(0, -10 + hover); ctx.rotate(t * 0.8);
+  ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(6, 0); ctx.lineTo(0, 8); ctx.lineTo(-6, 0); ctx.closePath();
+  ctx.fillStyle = C(P[0]); ctx.fill();
+  ctx.restore();
+  glowDot(ctx, 0, -10 + hover, 2.4, P[2], 14, o.hurt);
+  if (opt?.p2) glowDot(ctx, (Math.random() - 0.5) * 18, -10 + (Math.random() - 0.5) * 14, 1, P[2], 6, false);
+}
+
+function cultist(ctx, o, P, C, opt) {
+  const t = o.t; const k = atkK(o, 0.4);
+  const sway = o.moving ? Math.sin(o.walk * 2) * 1 : Math.sin(t * 2) * 0.4;
+  shadow(ctx, 10, 7);
+  ctx.beginPath(); // robe
+  ctx.moveTo(-5, -9); ctx.lineTo(5, -9); ctx.lineTo(8 + sway, 9); ctx.quadraticCurveTo(0, 11, -8 - sway, 9); ctx.closePath();
+  ctx.fillStyle = C(P[0]); ctx.fill();
+  ctx.fillStyle = C(P[2]); ctx.fillRect(-1, -8, 2, 16);
+  ctx.fillRect(-7.5 - sway, 8, 15 + sway * 2, 1.2);
+  ctx.beginPath(); ctx.arc(0, -12, 6, Math.PI, 0); ctx.lineTo(6, -6); ctx.lineTo(-6, -6); ctx.fillStyle = C(P[1]); ctx.fill(); // capuche
+  circ(ctx, 1, -10.5, 3.6, C('#0b0610'));
+  glowDot(ctx, -0.2, -11, 0.9, P[2], 8, o.hurt); glowDot(ctx, 2.6, -11, 0.9, P[2], 8, o.hurt);
+  // mains levées : orbe rituel pendant l'incantation
+  const fx = facing(o);
+  const lift = k !== null ? Math.sin(k * Math.PI) * 6 : 0;
+  circ(ctx, fx * 7, -4 - lift, 2, C(P[1]));
+  if (k !== null || opt?.p2) glowDot(ctx, fx * 8, -8 - lift, 2.5, P[2], 14, o.hurt);
+  if (opt?.crown) { ctx.fillStyle = C('#ffd54f'); ctx.fillRect(-4, -19, 8, 2); ctx.fillRect(-4, -21, 1.5, 2); ctx.fillRect(-0.75, -22, 1.5, 3); ctx.fillRect(2.5, -21, 1.5, 2); }
+}
+
+const FAMILIES = { hound, skeleton, priest, imp, slime, mushroom: slime, bat, golem, spider, wraith, brute, knight, eye, mimic, dragon, goblin, treant, serpent, demon, scarab, harpy, crab, elemental, cultist };
 
 /**
  * Dessine un monstre. def = type de monstre (enemies.json) ; o = animation (t, face, walk, moving, atk, hurt, seed, x, y).
@@ -543,9 +655,9 @@ export const ELITE_COLOR = { enrage: '#ff5252', blinde: '#9fd0ff', vampire: '#d8
 /** Boss : famille agrandie, couronne et aura de rareté. */
 export function drawBossSprite(ctx, boss, def, o, { rarityColor = '#fff', phase = 1, state } = {}) {
   const sprite = def.sprite;
-  const famBy = { spider: 'spider', brute: 'brute', mimic: 'mimic', knight: 'knight', hound: 'hound', eye: 'eye', lich: 'wraith', statue: 'golem', dragon: 'dragon', monarch: 'knight', goblin: 'goblin', treant: 'treant', serpent: 'serpent', demon: 'demon' };
+  const famBy = { spider: 'spider', brute: 'brute', mimic: 'mimic', knight: 'knight', hound: 'hound', eye: 'eye', lich: 'wraith', statue: 'golem', dragon: 'dragon', monarch: 'knight', goblin: 'goblin', treant: 'treant', serpent: 'serpent', demon: 'demon', scarab: 'scarab', harpy: 'harpy', crab: 'crab', elemental: 'elemental', cultist: 'cultist' };
   const fam = famBy[sprite] ?? 'golem';
-  const base = { golem: 0.7, wraith: 0.38, knight: 0.42, dragon: 0.5, hound: 0.4, spider: 0.36, brute: 0.48, mimic: 0.45, eye: 0.45, goblin: 0.34, treant: 0.62, serpent: 0.42, demon: 0.45 }[fam] ?? 0.45;
+  const base = { golem: 0.7, wraith: 0.38, knight: 0.42, dragon: 0.5, hound: 0.4, spider: 0.36, brute: 0.48, mimic: 0.45, eye: 0.45, goblin: 0.34, treant: 0.62, serpent: 0.42, demon: 0.45, scarab: 0.45, harpy: 0.4, crab: 0.5, elemental: 0.45, cultist: 0.38 }[fam] ?? 0.45;
   const scale = (def.radius ?? 1) / base;
   // aura de rareté au sol
   ctx.save();
@@ -563,7 +675,7 @@ export function drawBossSprite(ctx, boss, def, o, { rarityColor = '#fff', phase 
     scale,
     smile: sprite === 'statue',
     staff: sprite === 'lich',
-    crown: sprite === 'monarch',
+    crown: sprite === 'monarch' || sprite === 'cultist',
     cape: sprite === 'monarch' ? '#2a1257' : sprite === 'knight' ? '#5a0f0f' : null,
     p2: phase === 2,
     breath: sprite === 'dragon' && (state === 'spiral' || phase === 2),

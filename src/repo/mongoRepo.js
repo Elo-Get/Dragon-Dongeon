@@ -37,7 +37,7 @@ const PLAYER_SCHEMA = {
     properties: {
       pseudo: { bsonType: 'string', minLength: 3, maxLength: 16 },
       gold: { bsonType: ['int', 'long', 'double'], minimum: 0 },
-      inventory: { bsonType: 'array', maxItems: 30 },
+      inventory: { bsonType: 'array', maxItems: 64 },
       version: { bsonType: ['int', 'long', 'double'], minimum: 1 },
     },
   },
@@ -56,6 +56,9 @@ export class MongoRepo {
     const existing = new Set((await this.db.listCollections({}, { nameOnly: true }).toArray()).map((c) => c.name));
     if (!existing.has('players')) {
       await this.db.createCollection('players', { validator: PLAYER_SCHEMA, validationLevel: 'moderate' });
+    } else {
+      // base existante : met à jour le validateur (inventaire agrandi à 48 emplacements)
+      await this.db.command({ collMod: 'players', validator: PLAYER_SCHEMA, validationLevel: 'moderate' }).catch((err) => this.logger?.warn?.({ err: err.message }, 'collMod players'));
     }
     for (const name of Object.keys(INDEXES)) {
       if (!existing.has(name) && name !== 'players') await this.db.createCollection(name);
@@ -122,6 +125,29 @@ export class MongoRepo {
         // une exception annule la transaction : rien n'est écrit
         if (!ok) throw new VersionConflict();
         await this.merchantLogs.insertOne({ ...log, playerId: doc._id, at: new Date() }, { session });
+      }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
+      return true;
+    } catch (err) {
+      if (err instanceof VersionConflict) return false;
+      throw err;
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  /**
+   * Échange entre joueurs : les deux documents sont écrits dans une même transaction,
+   * chacun avec son verrou de version. Un conflit sur l'un annule tout.
+   */
+  async replacePlayers(entries, log = null) {
+    const session = this.client.startSession();
+    try {
+      await session.withTransaction(async () => {
+        for (const { doc, expectedVersion } of entries) {
+          const ok = await this.replacePlayer(doc, expectedVersion, session);
+          if (!ok) throw new VersionConflict();
+        }
+        if (log) await this.merchantLogs.insertOne({ ...log, at: new Date() }, { session });
       }, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
       return true;
     } catch (err) {

@@ -6,12 +6,17 @@ export const RARITY_COLOR = { commun: '#9aa3c7', rare: '#3ea6ff', epique: '#b26b
 
 // forme par défaut selon la classe et le type (objets ajoutés sans icône dédiée)
 const CLASS_SHAPE = {
-  guerrier: { weapon: 'sword', armor: 'plate' }, mage: { weapon: 'staff', armor: 'robe' }, archer: { weapon: 'bow', armor: 'vest' },
-  assassin: { weapon: 'daggers', armor: 'vest' }, necromancien: { weapon: 'tome', armor: 'robe' },
+  guerrier: { weapon: 'sword', armor: 'plate', offhand: 'buckler', helmet: 'helm', legs: 'greaves' },
+  mage: { weapon: 'staff', armor: 'robe', offhand: 'orb', helmet: 'hat', legs: 'pants' },
+  archer: { weapon: 'bow', armor: 'vest', offhand: 'quiver', helmet: 'hood', legs: 'boots' },
+  assassin: { weapon: 'daggers', armor: 'vest', offhand: 'dagger', helmet: 'mask', legs: 'boots' },
+  necromancien: { weapon: 'tome', armor: 'robe', offhand: 'lantern', helmet: 'skullcrown', legs: 'pants' },
+  elementaliste: { weapon: 'wand', armor: 'robe', offhand: 'focus', helmet: 'circlet', legs: 'pants' },
+  gardien: { weapon: 'mace', armor: 'plate', offhand: 'towershield', helmet: 'greathelm', legs: 'greaves' },
 };
 function fallbackIcon(item, rc) {
   const shape = CLASS_SHAPE[item.class]?.[item.type] ?? { relic: 'ring', material: 'shard', consumable: 'potion' }[item.type] ?? 'sword';
-  return [shape, { blade: rc, hilt: '#333', gem: '#ffffff', wood: '#3a2a5a', orb: rc, string: '#ddd', metal: rc, trim: '#333', cloth: rc, leather: '#3a2f2a', cover: '#2a1f3a', page: '#eee', glyph: rc, band: rc, c1: rc, c2: '#ffffff', liquid: rc }];
+  return [shape, { m: rc, d: '#2a2f3a', a: '#cfd6dd', g: null, blade: rc, hilt: '#333', gem: '#ffffff', wood: '#3a2a5a', orb: rc, string: '#ddd', metal: rc, trim: '#333', cloth: rc, leather: '#3a2f2a', cover: '#2a1f3a', page: '#eee', glyph: rc, band: rc, c1: rc, c2: '#ffffff', liquid: rc }];
 }
 
 // métal / bois / tissu / gemme par objet
@@ -268,6 +273,176 @@ function drawShape(g, shape, s) {
       px(g, 16, 14, 2, 4, s.metal); px(g, 19, 15, 2, 3, s.metal);
       px(g, 6, 7, 1, 1, s.gem);
       break;
+    // ---- formes ajoutées (spécification courte : m = couleur principale, d = sombre, a = accent, g = gemme, fx = éclat)
+    case 'axe':
+      for (let i = 0; i < 16; i++) px(g, 6 + i * 0.55, 21 - i, 2, 2, s.d);
+      px(g, 12, 3, 7, 8, s.m); px(g, 18, 2, 2, 10, s.m); px(g, 11, 5, 2, 4, s.a);
+      px(g, 13, 4, 2, 2, '#ffffff88');
+      if (s.g) px(g, 15, 6, 2, 2, s.g);
+      break;
+    case 'hammer':
+    case 'mace':
+      for (let i = 0; i < 15; i++) px(g, 6 + i * 0.5, 21 - i, 2, 2, s.d);
+      if (shape === 'hammer') { px(g, 8, 3, 12, 6, s.m); px(g, 8, 3, 12, 1, '#ffffff66'); px(g, 12, 2, 4, 8, s.a); }
+      else { px(g, 10, 2, 8, 8, s.m); for (const [x, y] of [[9, 5], [18, 5], [13, 1], [13, 10]]) px(g, x, y, 2, 2, s.a); }
+      if (s.g) px(g, 13, 5, 2, 2, s.g);
+      break;
+    case 'wand':
+      for (let i = 0; i < 13; i++) px(g, 7 + i * 0.7, 20 - i, 2, 1, s.d);
+      px(g, 15, 4, 4, 4, s.m); px(g, 16, 3, 2, 6, s.m); px(g, 16, 5, 1, 1, '#ffffff');
+      px(g, 13, 8, 2, 1, s.a);
+      if (s.g) { px(g, 20, 2, 1, 1, s.g); px(g, 13, 2, 1, 1, s.g); }
+      break;
+    case 'crossbow':
+      px(g, 4, 11, 16, 2, s.d); px(g, 11, 6, 2, 13, s.d);
+      for (let i = 0; i < 9; i++) px(g, 4 + i * 2, 8 - Math.round(Math.sin((i / 8) * Math.PI) * 3) + 1, 2, 1, s.m);
+      px(g, 4, 9, 1, 3, s.a); px(g, 19, 9, 1, 3, s.a);
+      px(g, 11, 3, 2, 4, '#e9e2c9');
+      if (s.g) px(g, 11, 14, 2, 2, s.g);
+      break;
+    case 'katar':
+      px(g, 8, 14, 8, 6, s.d); px(g, 9, 15, 6, 4, '#0b0820');
+      px(g, 10, 3, 4, 11, s.m); px(g, 11, 1, 2, 2, s.m); px(g, 10, 4, 1, 8, '#ffffff88');
+      px(g, 7, 13, 10, 1, s.a);
+      if (s.g) px(g, 11, 16, 2, 2, s.g);
+      break;
+    case 'dagger':
+      for (let i = 0; i < 10; i++) px(g, 9 + i * 0.8, 14 - i, 2, 2, s.m);
+      px(g, 10, 12, 1, 1, '#ffffff');
+      px(g, 5, 13, 6, 2, s.a); px(g, 7, 15, 2, 5, s.d);
+      if (s.g) px(g, 7, 13, 2, 2, s.g);
+      break;
+    case 'buckler':
+      for (let a = 0; a < 24; a++) px(g, 12 + Math.cos((a / 24) * Math.PI * 2) * 8 - 1, 12 + Math.sin((a / 24) * Math.PI * 2) * 8 - 1, 2, 2, s.a);
+      px(g, 6, 6, 12, 12, s.m); px(g, 5, 8, 14, 8, s.m); px(g, 8, 5, 8, 14, s.m);
+      px(g, 10, 10, 4, 4, s.d); px(g, 7, 7, 3, 2, '#ffffff55');
+      if (s.g) px(g, 11, 11, 2, 2, s.g);
+      break;
+    case 'towershield':
+      px(g, 5, 2, 14, 16, s.m); px(g, 7, 18, 10, 2, s.m); px(g, 9, 20, 6, 2, s.m);
+      px(g, 5, 2, 14, 2, s.a); px(g, 5, 2, 2, 16, s.a); px(g, 17, 2, 2, 16, s.a);
+      px(g, 11, 4, 2, 15, s.d); px(g, 7, 9, 10, 2, s.d);
+      if (s.g) px(g, 10, 8, 4, 4, s.g);
+      break;
+    case 'orb':
+      px(g, 7, 5, 10, 10, s.m); px(g, 6, 7, 12, 6, s.m); px(g, 9, 4, 6, 12, s.m);
+      px(g, 9, 7, 3, 3, '#ffffffaa');
+      px(g, 7, 17, 10, 2, s.d); px(g, 9, 15, 6, 2, s.a); px(g, 8, 19, 8, 2, s.d);
+      if (s.g) px(g, 13, 11, 2, 2, s.g);
+      break;
+    case 'focus':
+      px(g, 11, 2, 2, 4, s.m); px(g, 9, 6, 6, 8, s.m); px(g, 11, 14, 2, 5, s.m);
+      px(g, 5, 9, 4, 2, s.a); px(g, 15, 9, 4, 2, s.a); px(g, 10, 7, 2, 4, '#ffffffaa');
+      px(g, 9, 19, 6, 2, s.d);
+      if (s.g) px(g, 11, 9, 2, 2, s.g);
+      break;
+    case 'quiver':
+      px(g, 8, 7, 8, 14, s.d); px(g, 8, 7, 8, 2, s.a); px(g, 8, 18, 8, 2, s.a);
+      for (const x of [9, 12, 15]) { px(g, x, 2, 1, 6, '#e9e2c9'); px(g, x - 1, 1, 3, 2, s.m); }
+      px(g, 6, 9, 2, 10, s.m);
+      if (s.g) px(g, 11, 12, 2, 2, s.g);
+      break;
+    case 'lantern':
+      px(g, 11, 1, 2, 3, s.d); px(g, 8, 4, 8, 2, s.d);
+      px(g, 8, 6, 8, 11, s.a); px(g, 9, 7, 6, 9, s.m); px(g, 11, 9, 2, 4, '#ffffff');
+      px(g, 7, 17, 10, 2, s.d);
+      if (s.g) px(g, 11, 19, 2, 2, s.g);
+      break;
+    case 'helm':
+    case 'greathelm':
+      px(g, 6, 4, 12, 12, s.m); px(g, 5, 7, 14, 9, s.m); px(g, 8, 3, 8, 2, s.m);
+      px(g, 7, 10, 10, 2, s.d); px(g, 11, 4, 2, 6, s.a);
+      if (shape === 'greathelm') { px(g, 5, 15, 14, 4, s.m); px(g, 9, 12, 1, 5, s.d); px(g, 14, 12, 1, 5, s.d); px(g, 11, 0, 2, 4, s.a); }
+      px(g, 7, 5, 2, 4, '#ffffff55');
+      if (s.g) px(g, 11, 6, 2, 2, s.g);
+      break;
+    case 'hat':
+      px(g, 3, 16, 18, 3, s.m); px(g, 8, 10, 8, 6, s.m); px(g, 10, 5, 5, 5, s.m); px(g, 13, 2, 4, 4, s.m);
+      px(g, 8, 14, 8, 2, s.a);
+      if (s.g) px(g, 11, 14, 2, 2, s.g);
+      break;
+    case 'circlet':
+    case 'skullcrown':
+      for (let a = 0; a < 20; a++) px(g, 12 + Math.cos((a / 20) * Math.PI * 2) * 8 - 1, 13 + Math.sin((a / 20) * Math.PI * 2) * 4 - 1, 2, 2, s.m);
+      if (shape === 'circlet') { px(g, 10, 5, 4, 5, s.a); px(g, 11, 3, 2, 2, s.a); }
+      else {
+        px(g, 8, 4, 8, 7, '#e8e0d0'); px(g, 9, 6, 2, 2, s.d); px(g, 13, 6, 2, 2, s.d); px(g, 11, 9, 2, 1, s.d);
+        px(g, 6, 5, 2, 3, s.a); px(g, 16, 5, 2, 3, s.a);
+      }
+      if (s.g) px(g, 11, 6, 2, 2, s.g);
+      break;
+    case 'hood':
+      px(g, 7, 3, 10, 6, s.m); px(g, 5, 7, 14, 12, s.m); px(g, 4, 15, 16, 5, s.m);
+      px(g, 8, 8, 8, 8, '#0b0820'); px(g, 9, 11, 2, 1, s.a); px(g, 13, 11, 2, 1, s.a);
+      px(g, 5, 18, 14, 2, s.d);
+      if (s.g) px(g, 11, 4, 2, 2, s.g);
+      break;
+    case 'mask':
+      px(g, 5, 5, 14, 14, s.m); px(g, 7, 18, 10, 3, s.m);
+      px(g, 7, 9, 4, 3, '#0b0820'); px(g, 13, 9, 4, 3, '#0b0820'); px(g, 10, 15, 4, 1, s.d);
+      px(g, 11, 5, 2, 8, s.a);
+      if (s.g) px(g, 11, 3, 2, 2, s.g);
+      break;
+    case 'pants':
+    case 'greaves':
+      px(g, 6, 3, 12, 4, s.d); px(g, 6, 7, 5, 14, s.m); px(g, 13, 7, 5, 14, s.m);
+      px(g, 6, 5, 12, 1, s.a);
+      if (shape === 'greaves') { px(g, 6, 11, 5, 3, s.a); px(g, 13, 11, 5, 3, s.a); px(g, 5, 19, 7, 2, s.d); px(g, 12, 19, 7, 2, s.d); }
+      px(g, 7, 8, 1, 6, '#ffffff44');
+      if (s.g) px(g, 11, 4, 2, 2, s.g);
+      break;
+    case 'boots':
+      px(g, 5, 4, 5, 12, s.m); px(g, 13, 4, 5, 12, s.m);
+      px(g, 3, 15, 7, 5, s.m); px(g, 11, 15, 8, 5, s.m);
+      px(g, 3, 19, 7, 2, s.d); px(g, 11, 19, 8, 2, s.d); px(g, 5, 4, 5, 2, s.a); px(g, 13, 4, 5, 2, s.a);
+      if (s.g) { px(g, 6, 9, 2, 2, s.g); px(g, 14, 9, 2, 2, s.g); }
+      break;
+    case 'bag':
+      px(g, 6, 8, 12, 12, s.m); px(g, 5, 11, 14, 8, s.m); px(g, 9, 5, 6, 3, s.d);
+      px(g, 8, 4, 8, 1, s.a); px(g, 6, 12, 12, 2, s.a);
+      if (s.g) px(g, 11, 15, 2, 2, s.g);
+      break;
+    case 'chalice':
+      px(g, 5, 3, 14, 3, s.m); px(g, 6, 6, 12, 4, s.m); px(g, 8, 10, 8, 2, s.m);
+      px(g, 11, 12, 2, 5, s.m); px(g, 7, 17, 10, 3, s.d); px(g, 6, 3, 12, 1, s.a);
+      if (s.g) px(g, 11, 7, 2, 2, s.g);
+      break;
+    case 'clover':
+      for (const [x, y] of [[7, 4], [12, 4], [7, 9], [12, 9]]) { px(g, x, y, 5, 5, s.m); px(g, x + 1, y + 1, 2, 2, s.a); }
+      px(g, 11, 13, 2, 8, s.d);
+      if (s.g) px(g, 11, 8, 2, 2, s.g);
+      break;
+    case 'horn':
+      for (let i = 0; i < 14; i++) px(g, 4 + i, 16 - Math.round(Math.sin((i / 13) * Math.PI * 0.9) * 9), 2 + Math.floor(i / 4), 2 + Math.floor(i / 4), s.m);
+      px(g, 4, 15, 2, 3, s.a); px(g, 9, 12, 1, 4, s.d); px(g, 13, 9, 1, 5, s.d);
+      if (s.g) px(g, 16, 6, 2, 2, s.g);
+      break;
+    case 'totem':
+      px(g, 8, 3, 8, 18, s.d); px(g, 7, 4, 10, 4, s.m); px(g, 7, 11, 10, 4, s.m);
+      px(g, 9, 5, 2, 2, s.a); px(g, 13, 5, 2, 2, s.a); px(g, 9, 12, 6, 1, s.a);
+      px(g, 4, 9, 4, 2, s.m); px(g, 16, 9, 4, 2, s.m);
+      if (s.g) px(g, 11, 17, 2, 2, s.g);
+      break;
+    case 'lens':
+      for (let a = 0; a < 20; a++) px(g, 10 + Math.cos((a / 20) * Math.PI * 2) * 6 - 1, 10 + Math.sin((a / 20) * Math.PI * 2) * 6 - 1, 2, 2, s.m);
+      px(g, 6, 6, 8, 8, '#cfe6ff55'); px(g, 7, 7, 2, 2, '#ffffff');
+      for (let i = 0; i < 6; i++) px(g, 15 + i, 15 + i, 2, 2, s.d);
+      if (s.g) px(g, 9, 3, 2, 1, s.g);
+      break;
+    case 'wings':
+      for (let i = 0; i < 8; i++) {
+        px(g, 11 - i, 6 + i * 0.6, 1 + i * 0.4, 9 - i * 0.6, s.m);
+        px(g, 12 + i, 6 + i * 0.6, 1 + i * 0.4, 9 - i * 0.6, s.m);
+      }
+      px(g, 11, 8, 2, 8, s.d); px(g, 4, 13, 4, 2, s.a); px(g, 16, 13, 4, 2, s.a);
+      if (s.g) px(g, 11, 6, 2, 2, s.g);
+      break;
+    case 'scarab':
+      px(g, 7, 8, 10, 11, s.m); px(g, 9, 5, 6, 4, s.d); px(g, 11, 8, 2, 11, s.d);
+      for (const y of [10, 14, 17]) { px(g, 4, y, 3, 1, s.d); px(g, 17, y, 3, 1, s.d); }
+      px(g, 8, 9, 2, 3, '#ffffff66');
+      if (s.g) px(g, 13, 12, 2, 2, s.g);
+      break;
     default:
       px(g, 6, 6, 12, 12, '#888');
   }
@@ -296,6 +471,20 @@ export function itemIcon(item) {
   art.height = 24;
   const a = art.getContext('2d');
   drawShape(a, shape, spec);
+  if (spec?.fx) {
+    // éclat des objets de haute rareté : liseré lumineux autour de la forme
+    const glow = document.createElement('canvas');
+    glow.width = 24;
+    glow.height = 24;
+    const gg = glow.getContext('2d');
+    gg.drawImage(art, 0, 0);
+    gg.globalCompositeOperation = 'source-in';
+    gg.fillStyle = rc;
+    gg.fillRect(0, 0, 24, 24);
+    g.globalAlpha = 0.55;
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) g.drawImage(glow, dx, dy);
+    g.globalAlpha = 1;
+  }
   const sh = document.createElement('canvas');
   sh.width = 24;
   sh.height = 24;

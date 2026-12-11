@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { data, makeSim, playBots } from './helpers.js';
+import { data, makeSim, playBots, clearAll } from './helpers.js';
 import { rollDoors, generateRoom } from '../src/game/dungeon.js';
 import { replayGame, sameResult } from '../src/game/replay.js';
 import { newPlayerDoc, ensureCharacters, publicProfile } from '../src/game/player.js';
@@ -9,9 +9,7 @@ const gates = data.rules.gates;
 const rankIdx = (r) => gates.ranks.indexOf(r);
 
 function clear(sim) {
-  for (const e of sim.enemies) e.hp = 0;
-  if (sim.boss) sim.boss.hp = 0;
-  sim.step();
+  return clearAll(sim);
 }
 
 test('portails : 2 ou 3 sorties classées de E à S, triées du plus facile au plus dur', () => {
@@ -21,12 +19,15 @@ test('portails : 2 ou 3 sorties classées de E à S, triées du plus facile au p
     assert.ok(doors.length >= 2 && doors.length <= 3);
     assert.ok(all.length - doors.length <= 1 && (all.length === doors.length || all.at(-1).mystery), 'au plus un portail mystère, en bas');
     for (let i = 1; i < doors.length; i++) assert.ok(rankIdx(doors[i].rank) >= rankIdx(doors[i - 1].rank));
-    const doorsRef = all;
-    const room = generateRoom(seed, 0, data, false, { difficulty: 'normal', rank: 'D' });
-    assert.deepEqual(room.doors, doorsRef);
-    assert.ok(doors.every((d) => d.x === room.width - 1 && !d.boss));
+    // les portails sont au dernier étage de la salle (les étages intermédiaires n'ont qu'un escalier)
+    const top = generateRoom(seed, 0, data, false, { difficulty: 'normal', rank: 'D' });
+    if (top.floors > 1) assert.deepEqual(top.doors, []);
+    const room = top.floors > 1 ? generateRoom(seed, 0, data, false, { difficulty: 'normal', rank: 'D', floor: top.floors - 1 }) : top;
+    assert.deepEqual(room.doors, rollDoors(seed, 0, data, { difficulty: 'normal', rank: 'D' }, { width: room.width, height: room.height }));
+    assert.ok(room.doors.filter((d) => !d.mystery).every((d) => d.x === room.width - 1 && !d.boss));
   }
-  assert.ok(rollDoors(1, 3, data, {}).every((d) => d.boss), 'les sorties de la 4e salle mènent au boss');
+  const last = data.rules.dungeon.rooms - 1;
+  assert.ok(rollDoors(1, last, data, {}).every((d) => d.boss), 'les sorties de la dernière salle mènent au boss');
 });
 
 test('difficulté : moins de portails difficiles en Facile qu\'en Cauchemar', () => {

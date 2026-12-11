@@ -5,7 +5,7 @@ import { makeGrid } from './dungeon.js';
 
 /** Construit la grille d'une salle reçue par le réseau (obstacles). */
 export function roomGrid(room) {
-  return { width: room.width, height: room.height, doors: room.doors ?? [], blocked: makeGrid(room.width, room.height, room.obstacles) };
+  return { width: room.width, height: room.height, doors: room.doors ?? [], stairs: room.stairs ?? null, blocked: makeGrid(room.width, room.height, room.obstacles) };
 }
 
 function steer(room, me, tx, ty) {
@@ -23,6 +23,15 @@ export function botInput(snap, myId, rng = Math.random, room = null) {
   if (!me || !me.a) return { move: { x: 0, y: 0 }, attack: false };
   const foes = snap.enemies.map((e) => ({ x: e.x, y: e.y }));
   if (snap.boss) foes.push({ x: snap.boss.x, y: snap.boss.y });
+  if (snap.phase === 'stairs' && room?.stairs) {
+    // étage terminé : descendre l'escalier
+    const { x: tx, y: ty } = room.stairs;
+    const dx = tx - me.x;
+    const dy = ty - me.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const path = steer(room, me, tx, ty);
+    return { move: d < 0.3 ? { x: 0, y: 0 } : path ?? { x: dx / d, y: dy / d }, attack: false, aim: { x: tx, y: ty } };
+  }
   if (snap.door || foes.length === 0) {
     // salle terminée : rejoindre le portail déjà choisi par un équipier, sinon le plus facile
     const doors = room?.doors ?? [];
@@ -44,7 +53,7 @@ export function botInput(snap, myId, rng = Math.random, room = null) {
     const d = Math.hypot(f.x - me.x, f.y - me.y);
     if (d < bd) { bd = d; target = f; }
   }
-  const wanted = me.c === 'guerrier' || me.c === 'assassin' ? 1.0 : 5;
+  const wanted = me.c === 'guerrier' || me.c === 'assassin' || me.c === 'gardien' ? 1.0 : 5;
   const dx = target.x - me.x;
   const dy = target.y - me.y;
   const d = Math.hypot(dx, dy) || 1;
@@ -65,6 +74,7 @@ export function botInput(snap, myId, rng = Math.random, room = null) {
   else if (ready(0) && rng() < 0.3) input.skill = 1;
   else if (ready(2) && rng() < 0.15) input.skill = 3;
   else if (ready(1) && rng() < 0.2) input.skill = 2;
+  else if (me.cd[5] === 0 && d < 7 && rng() < 0.2) input.skill = 5; // compétence d'arme (arme d'une autre classe)
   if (me.hp < me.mhp * 0.4 && me.cd[4] === 0 && me.it[0] > 0) input.use = 'potion-soin';
   if (me.sp > 0) input.upgrade = ['r', 'q', 'e', 'w'][Math.floor(rng() * 4)];
   return input;

@@ -7,25 +7,29 @@ import { PlayerService } from '../src/services/playerService.js';
 
 const fresh = (gold = 1000) => ({ ...newPlayerDoc({ id: 'p1', pseudo: 'Marchand', passwordHash: 'h' }, data), gold });
 
-test('le marchand ne vend que commun, rare et consommables', () => {
-  const stock = merchantStock(data).map((s) => data.itemsById.get(s.itemId));
-  assert.ok(stock.every((it) => it.type === 'consumable' || ['commun', 'rare'].includes(it.rarity)));
-  const bands = new Set(data.items.items.filter((i) => i.type === 'weapon' && !i.unique).map((i) => i.minLevel ?? 1)).size;
-  assert.equal(stock.length, Object.keys(data.classes).length * 4 * bands + 2); // 2 raretés × arme/armure par classe et gamme de niveau + 2 consommables
-  assert.ok(stock.every((it) => !it.unique));
+const sold = () => merchantStock(data).map((s) => data.itemsById.get(s.itemId));
+
+test('le marchand ne vend que de l\'équipement commun (tous emplacements) et des consommables', () => {
+  const stock = sold();
+  assert.ok(stock.every((it) => it.type === 'consumable' || data.rules.economy.merchantRarities.includes(it.rarity)));
+  assert.ok(stock.every((it) => !it.unique && it.type !== 'relic'));
+  for (const t of ['weapon', 'offhand', 'helmet', 'armor', 'legs', 'consumable']) assert.ok(stock.some((it) => it.type === t), t);
+  assert.ok(!stock.some((it) => it.rarity === 'rare' && it.type !== 'consumable'), 'le rare ne s\'achète plus');
 });
 
 test('achat au prix de la valeur : débit et objet ajoutés ensemble', () => {
-  const { player } = buy(fresh(), 'epee-acier', 1, data);
-  assert.equal(player.gold, 850);
-  assert.ok(player.inventory.some((s) => s.itemId === 'epee-acier'));
+  const it = sold().find((i) => i.type === 'helmet');
+  const { player } = buy(fresh(), it.id, 1, data);
+  assert.equal(player.gold, 1000 - it.value);
+  assert.ok(player.inventory.some((s) => s.itemId === it.id));
 });
 
-test('achat refusé : monnaie insuffisante, objet épique, inventaire plein', () => {
-  assert.throws(() => buy(fresh(10), 'epee-acier', 1, data), { code: 'NOT_ENOUGH_GOLD' });
-  assert.throws(() => buy(fresh(), 'epee-runique', 1, data), { code: 'NOT_SOLD' });
-  const full = { ...fresh(), inventory: Array.from({ length: 30 }, () => ({ itemId: 'epee-fer', qty: 1 })) };
-  assert.throws(() => buy(full, 'arc-court', 1, data), { code: 'INVENTORY_FULL' });
+test('achat refusé : monnaie insuffisante, objet rare, inventaire plein', () => {
+  const it = sold().find((i) => i.type === 'weapon');
+  assert.throws(() => buy(fresh(0), it.id, 1, data), { code: 'NOT_ENOUGH_GOLD' });
+  assert.throws(() => buy(fresh(), 'epee-acier', 1, data), { code: 'NOT_SOLD' });
+  const full = { ...fresh(), inventory: Array.from({ length: data.rules.inventory.slots }, () => ({ itemId: 'epee-fer', qty: 1 })) };
+  assert.throws(() => buy(full, it.id, 1, data), { code: 'INVENTORY_FULL' });
 });
 
 test('vente à 40 % de la valeur', () => {
@@ -35,9 +39,10 @@ test('vente à 40 % de la valeur', () => {
   assert.equal(player.inventory.length, 0);
 });
 
-test('équipement : objet d\'une autre classe refusé, échange avec l\'objet porté', () => {
+test('équipement : objet d\'une autre classe accepté (hors domaine), échange avec l\'objet porté', () => {
   const p = { ...fresh(), inventory: [{ itemId: 'baton-cristal', qty: 1 }, { itemId: 'epee-acier', qty: 1 }] };
-  assert.throws(() => equip(p, 'guerrier', 0, data), { code: 'WRONG_CLASS' });
+  const m = equip(p, 'guerrier', 0, data);
+  assert.equal(m.characters.guerrier.equipment.weapon, 'baton-cristal', 'un bâton de mage se porte sur un guerrier');
   const e = equip(p, 'guerrier', 1, data);
   assert.equal(e.characters.guerrier.equipment.weapon, 'epee-acier');
   assert.ok(e.inventory.some((s) => s.itemId === 'epee-fer'), 'l\'ancienne arme revient dans l\'inventaire');

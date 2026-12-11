@@ -50,10 +50,30 @@ export function h(tag, attrs = {}, ...children) {
   return el;
 }
 
-export const CLASS_ICON = { guerrier: '🛡️', mage: '🔮', archer: '🏹', assassin: '🗡️', necromancien: '💀' };
-export const CLASS_COLOR = { guerrier: '#ff4d6d', mage: '#3ea6ff', archer: '#33d6a6', assassin: '#ff7aa2', necromancien: '#b26bff' };
-export const TYPE_ICON = { weapon: '⚔️', armor: '🥋', relic: '💍', consumable: '🧪', material: '💎' };
-export const SLOT_NAME = { weapon: 'Arme', armor: 'Armure', relic: 'Relique' };
+export const CLASS_ICON = { guerrier: '⚔️', mage: '🔮', archer: '🏹', assassin: '🗡️', necromancien: '💀', elementaliste: '⚡', gardien: '🛡️' };
+export const CLASS_COLOR = { guerrier: '#ff4d6d', mage: '#3ea6ff', archer: '#33d6a6', assassin: '#ff7aa2', necromancien: '#b26bff', elementaliste: '#ffe14d', gardien: '#9fb4d9' };
+export const TYPE_ICON = { weapon: '⚔️', offhand: '🔰', helmet: '⛑️', armor: '🥋', legs: '👖', relic: '💍', consumable: '🧪', material: '💎' };
+/** Équipement : arme principale, arme secondaire, casque, plastron, jambières, relique. */
+export const EQUIP_TYPES = ['weapon', 'offhand', 'helmet', 'armor', 'legs', 'relic'];
+export const SLOT_NAME = { weapon: 'Arme principale', offhand: 'Arme secondaire', helmet: 'Casque', armor: 'Plastron', legs: 'Jambières', relic: 'Relique' };
+
+/** Efficacité d'un objet pour une classe (mêmes règles que src/game/mods.js) : 100 %, même famille, autre domaine. */
+export function affinityOf(itemClass, cls) {
+  const A = state.data?.rules?.affinity;
+  if (!A || !itemClass || itemClass === cls) return 1;
+  const fam = (c) => Object.entries(A.families ?? {}).find(([, list]) => list.includes(c))?.[0];
+  return fam(itemClass) && fam(itemClass) === fam(cls) ? A.family : A.other;
+}
+
+/** Étiquette d'affinité : « Hors domaine (60 %) · Magie » ; vide pour sa propre classe. */
+export function affinityTag(it, cls) {
+  if (!it?.class || it.class === cls || it.type === 'relic') return null;
+  const k = affinityOf(it.class, cls);
+  const dom = state.data?.rules?.affinity?.domains?.[it.class];
+  const ws = ['weapon', 'offhand'].includes(it.type) ? state.data?.rules?.affinity?.weaponSkills?.[it.class] : null;
+  return h('span', { class: `affinity ${k < 1 && k >= 0.8 ? 'fam' : 'off'}`, title: `Objet de ${state.data.classes[it.class]?.name ?? it.class} : ${Math.round(k * 100)} % de ses statistiques${dom ? ` + bonus de domaine (${modsList(dom.mods).join(', ')})` : ''}${ws ? ` · compétence d'arme : ${ws.name}` : ''}` },
+    `${CLASS_ICON[it.class] ?? ''} ${Math.round(k * 100)} %${ws ? ` · ${ws.icon ?? '✦'} ${ws.name}` : ''}`);
+}
 
 /** Bonus passif lisible : « +12 % Attaque », « +1 Ombres invoquées ». */
 export function modText(key, v) {
@@ -81,6 +101,8 @@ export function itemLabel(it) {
   if (it.type === 'material') parts.push(it.desc ?? 'Matériau de fusion');
   parts.push(...modsList(it.mods));
   if (it.type === 'relic') parts.push('Relique (toutes classes)');
+  if (it.power) parts.push(`Pouvoir : ${it.power}`);
+  if (it.class && it.type !== 'relic' && it.type !== 'consumable' && it.type !== 'material') parts.push(`Domaine : ${state.data.classes[it.class]?.name ?? it.class}`);
   if ((it.minLevel ?? 1) > 1) parts.push(`Niveau ${it.minLevel} requis`);
   if (it.unique) parts.push('UNIQUE : un seul exemplaire par compte');
   if (it.desc && it.type !== 'material') parts.push(`« ${it.desc} »`);
@@ -145,6 +167,8 @@ export function skillDetails(skill, rank) {
   if (skill.fear !== undefined) parts.push(`Terreur ${fmt('fear', ' s')}`);
   if (skill.lifesteal !== undefined) parts.push(`Vol de vie ${Math.round(skill.lifesteal * 100)} %`);
   if (skill.targets !== undefined) parts.push(`${skill.targets} cibles`);
+  if (skill.jumps !== undefined) parts.push(`${fmt('jumps')} rebonds`);
+  if (skill.reduction !== undefined) parts.push(`Dégâts subis −${fmt('reduction', ' %', 100)}`);
   if (skill.duration !== undefined && skill.type !== 'shield') parts.push(`Durée ${fmt('duration', ' s')}`);
   parts.push(`Recharge ${fmt('cooldown', ' s')}`);
   return parts.join(' · ');
@@ -179,4 +203,35 @@ export function classTitle(classDef, level, rules) {
 export function gateInfo(rank) {
   const g = state.data?.rules?.gates?.def?.[rank];
   return g ? { rank, name: g.name, color: g.color } : { rank: rank ?? '?', name: `Portail ${rank ?? '?'}`, color: '#9aa3c7' };
+}
+
+// ---------- dons (mêmes règles que src/game/dons.js, pour l'affichage en partie)
+export const DON_RARITY = { commun: 'Commun', rare: 'Rare', legendaire: 'Légendaire' };
+
+export function donView(don) {
+  const D = state.data?.rules?.dons;
+  const def = D?.list?.find((d) => d.id === don?.id);
+  if (!def) return null;
+  const R = D.resonance;
+  const need = (rank) => Math.round(R.base * (rank - 1) ** R.exponent);
+  let rank = 1;
+  while (rank < D.maxRank && (don.res ?? 0) >= need(rank + 1)) rank++;
+  const k = 1 + (D.perRank ?? 0) * (rank - 1);
+  const flat = new Set(state.data.rules.mods?.flat ?? []);
+  const mods = Object.fromEntries(Object.entries(def.mods).map(([key, v]) => [key, flat.has(key) || v < 0 ? v : Math.round(v * k * 1000) / 1000]));
+  return { ...def, res: don.res ?? 0, rank, maxRank: D.maxRank, from: need(rank), next: rank < D.maxRank ? need(rank + 1) : null, mods };
+}
+
+/** Carte d'un don : nom, rareté, rang, barre de résonance, effet et stratégie conseillée. */
+export function donCard(view, extra = null) {
+  if (!view) return h('p', { class: 'hint' }, 'Aucun don.');
+  const pct = view.next ? Math.round(((view.res - view.from) / (view.next - view.from)) * 100) : 100;
+  return h('div', { class: `don-card r-${view.rarity === 'legendaire' ? 'legendaire' : view.rarity}` },
+    h('div', { class: 'row' }, h('b', {}, `✧ ${view.name}`), h('small', {}, ` ${DON_RARITY[view.rarity] ?? ''} · rang ${view.rank}/${view.maxRank}`)),
+    h('div', { class: 'don-mods' }, modsList(view.mods).map((m) => h('span', { class: 'mod' }, m))),
+    h('div', { class: 'hint' }, view.desc),
+    view.strat ? h('div', { class: 'don-strat' }, `Stratégie : ${view.strat}`) : null,
+    h('div', { class: 'bar res', title: view.next ? `Résonance ${view.res} / ${view.next}` : 'Rang maximal' }, h('div', { style: `width:${pct}%` })),
+    h('small', { class: 'hint' }, view.next ? `Résonance ${view.res} / ${view.next} (salles, étages, boss, donjons mystère)` : 'Rang maximal atteint'),
+    extra);
 }

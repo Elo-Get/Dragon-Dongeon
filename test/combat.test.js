@@ -21,7 +21,8 @@ test('multiplicateurDegats s\'applique aux dégâts des joueurs', () => {
   assert.equal(computeDamage(20, 1, 0, data.rules, 2), 40);
 });
 
-test('facteurs de salle ×1 / ×1,3 / ×1,6 / ×1,9 et coopération 1 + 0,5 × (n − 1)', () => {
-  assert.deepEqual([0, 1, 2, 3].map((i) => Math.round(roomFactor(i, data) * 10) / 10), [1, 1.3, 1.6, 1.9]);
+test('facteur de salle 1 + perRoom × indice et coopération 1 + 0,5 × (n − 1)', () => {
+  const k = data.enemies.roomFactor.perRoom;
+  for (const i of [0, 1, 2, 5]) assert.ok(Math.abs(roomFactor(i, data) - (1 + k * i)) < 1e-9);
   assert.deepEqual([1, 2, 3, 4].map((n) => coopHpFactor(n, data.balanceDefaults)), [1, 1.5, 2, 2.5]);
 });

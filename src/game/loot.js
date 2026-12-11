@@ -29,12 +29,13 @@ function rarityAtLeast(data, rarity, min) {
 
 /** Tire un objet pour un joueur d'une classe donnée. Les consommables sont toujours communs. */
 export function rollItem(rng, data, cls, context, rareMult = 1, opts = {}) {
-  const type = opts.forceEquipment
-    ? rng.weighted({ weapon: data.items.typeWeights.weapon, armor: data.items.typeWeights.armor })
-    : rng.weighted(data.items.typeWeights);
+  const gear = Object.fromEntries(Object.entries(data.items.typeWeights).filter(([t]) => t !== 'consumable'));
+  const type = opts.forceEquipment ? rng.weighted(gear) : rng.weighted(data.items.typeWeights);
   if (type === 'consumable') {
     return rng.weighted(data.rules.loot.consumableSplit);
   }
+  // parfois, un objet d'une autre classe (équipable, mais hors de son domaine)
+  if (!opts.ownClass && rng.chance(data.rules.loot.offClassChance ?? 0)) cls = rng.pick(Object.keys(data.classes));
   let weights = rarityWeights(data, context, rareMult);
   if (opts.minRarity) {
     weights = Object.fromEntries(Object.entries(weights).filter(([r]) => rarityAtLeast(data, r, opts.minRarity)));
@@ -67,16 +68,18 @@ export function rollUnique(rng, data, cls, level = 1) {
  */
 export function rollLoot(rng, data, cls, context, rareMult = 1, level = 0) {
   const n = context === 'boss' ? data.rules.loot.boss : data.rules.loot.perRoom;
+  // le butin est rare : chaque tirage n'a qu'une chance de donner quelque chose (rules.loot.itemChance)
+  const chance = Math.min(1, (data.rules.loot.itemChance?.[context] ?? 1) * Math.sqrt(Math.max(1, rareMult)));
   const items = [];
-  for (let i = 0; i < n; i++) items.push(rollItem(rng, data, cls, context, rareMult, { level }));
-  if (context === 'boss') {
+  for (let i = 0; i < n; i++) if (context === 'boss' || rng.chance(chance)) items.push(rollItem(rng, data, cls, context, rareMult, { level }));
+  if (context === 'boss' && items.length) {
     const min = data.rules.loot.bossMinRarity;
     const ok = items.some((id) => {
       const it = data.itemsById.get(id);
       return it.type !== 'consumable' && rarityAtLeast(data, it.rarity, min);
     });
     if (!ok) {
-      items[n - 1] = rollItem(rng, data, cls, context, rareMult, { forceEquipment: true, minRarity: min, level });
+      items[items.length - 1] = rollItem(rng, data, cls, context, rareMult, { forceEquipment: true, minRarity: min, level, ownClass: true });
     }
   }
   return items;

@@ -16,7 +16,9 @@ test('vecteur de déplacement de norme > 1 rejeté (vitesse maximale)', () => {
 
 test('champs inconnus, types faux ou valeurs hors bornes rejetés', () => {
   assert.equal(validateInput({ move: { x: 0, y: 0 }, damage: 9999 }).ok, false);
-  assert.equal(validateInput({ skill: 5 }).ok, false);
+  assert.equal(validateInput({ skill: 6 }).ok, false);
+  assert.equal(validateInput({ skill: 5 }).ok, true, 'compétence d\'arme');
+  assert.equal(validateInput({ drop: '../x' }).ok, false);
   assert.equal(validateInput({ upgrade: 'x' }).ok, false);
   assert.equal(validateInput({ equip: '../../etc' }).ok, false);
   assert.equal(validateInput({ aim: { x: 1e9, y: 0 } }).ok, false);

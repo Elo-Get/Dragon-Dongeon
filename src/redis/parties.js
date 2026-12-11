@@ -137,6 +137,26 @@ export class PartyStore {
     await m.exec();
   }
 
+  // ----- échange d'objets dans le salon (un seul à la fois par groupe)
+  async getTrade(code) {
+    const raw = await this.redis.get(K.partyTrade(code));
+    return raw ? JSON.parse(raw) : null;
+  }
+
+  async setTrade(code, trade) {
+    await this.redis.set(K.partyTrade(code), JSON.stringify(trade), 'EX', this.ttl);
+  }
+
+  /** Retire l'échange et le renvoie : un seul appelant l'obtient (exécution unique quand les deux sont prêts). */
+  async takeTrade(code) {
+    const raw = await this.redis.getdel(K.partyTrade(code));
+    return raw ? JSON.parse(raw) : null;
+  }
+
+  async clearTrade(code) {
+    await this.redis.del(K.partyTrade(code));
+  }
+
   /** Prolonge la durée de vie du groupe (activité dans le salon ou partie en cours). */
   async touch(code) {
     const members = await this.redis.hkeys(K.partyMembers(code));

@@ -4,9 +4,10 @@ import { parse, schemas, validateInput } from '../services/validation.js';
 import { GameError } from '../game/errors.js';
 import { metrics } from '../util/metrics.js';
 import { unlockedTier } from '../game/progression.js';
+import { checkOffer, ensureCharacters } from '../game/player.js';
 
 export function setupSockets(deps) {
-  const { io, auth, sessions, parties, rateLimiter, repo, gameManager, registry, data, logger, instanceId } = deps;
+  const { io, auth, sessions, parties, rateLimiter, repo, gameManager, registry, data, logger, players, instanceId } = deps;
   const heartbeatMs = data.rules.sessions.presenceHeartbeatSeconds * 1000;
 
   async function broadcastParty(code) {
@@ -81,7 +82,17 @@ export function setupSockets(deps) {
       if (party.status === 'ingame') throw new GameError('IN_GAME', 'Impossible de quitter le groupe pendant une partie', 409);
       await parties.leave(party.code, pid);
       await io.in(`player:${pid}`).socketsLeave(`party:${party.code}`);
+      await dropTradeOf(party.code);
       await broadcastParty(party.code);
+    }
+
+    /** Annule l'échange du salon si le joueur y participe (départ, lancement de partie). */
+    async function dropTradeOf(code) {
+      const t = await parties.getTrade(code).catch(() => null);
+      if (t && (t.a === pid || t.b === pid)) {
+        await parties.clearTrade(code);
+        io.to(`party:${code}`).emit('trade:state', null);
+      }
     }
 
     // ----- restauration : reconnexion à une partie (EF-13) ou retour dans le salon
@@ -170,9 +181,79 @@ export function setupSockets(deps) {
       await broadcastParty(party.code);
     });
 
+    // ----- échange d'objets entre deux membres du salon : offres, validation des deux côtés, écriture atomique
+    const emptyOffer = () => ({ items: [], gold: 0 });
+    async function tradeContext() {
+      const party = await currentParty();
+      if (!party || party.status !== 'lobby') throw new GameError('NOT_IN_LOBBY', 'Les échanges se font dans le salon d\'attente', 409);
+      return party;
+    }
+    async function broadcastTrade(code) {
+      io.to(`party:${code}`).emit('trade:state', await parties.getTrade(code));
+    }
+    async function myTrade() {
+      const party = await tradeContext();
+      const t = await parties.getTrade(party.code);
+      if (!t || (t.a !== pid && t.b !== pid)) throw new GameError('NO_TRADE', 'Aucun échange en cours', 409);
+      return { party, t };
+    }
+
+    handler('trade:open', schemas.tradeOpen, async ({ with: other }) => {
+      const party = await tradeContext();
+      if (other === pid || !party.members.some((m) => m.playerId === other)) throw new GameError('BAD_TRADE', 'Ce joueur n\'est pas dans le salon', 409);
+      const cur = await parties.getTrade(party.code);
+      if (cur && party.members.some((m) => m.playerId === cur.a) && party.members.some((m) => m.playerId === cur.b)) {
+        throw new GameError('TRADE_BUSY', 'Un échange est déjà en cours dans ce salon', 409);
+      }
+      await parties.setTrade(party.code, { a: pid, b: other, offers: { [pid]: emptyOffer(), [other]: emptyOffer() }, ready: { [pid]: false, [other]: false } });
+      await broadcastTrade(party.code);
+    });
+
+    handler('trade:offer', schemas.tradeOffer, async (offer) => {
+      const { party, t } = await myTrade();
+      const doc = ensureCharacters(await repo.getPlayer(pid), data);
+      t.offers[pid] = checkOffer(doc, offer, data); // refus immédiat d'un objet absent ou lié au compte
+      t.ready = { [t.a]: false, [t.b]: false }; // toute modification demande une nouvelle validation
+      await parties.setTrade(party.code, t);
+      await broadcastTrade(party.code);
+    });
+
+    handler('trade:ready', schemas.tradeReady, async ({ ready }) => {
+      const { party, t } = await myTrade();
+      t.ready[pid] = ready;
+      if (!(t.ready[t.a] && t.ready[t.b])) {
+        await parties.setTrade(party.code, t);
+        await broadcastTrade(party.code);
+        return {};
+      }
+      await parties.setTrade(party.code, t);
+      const taken = await parties.takeTrade(party.code);
+      if (!taken) return {}; // l'autre joueur a déclenché l'échange au même instant
+      try {
+        const r = await players.trade(taken.a, taken.b, taken.offers[taken.a], taken.offers[taken.b]);
+        io.to(`player:${taken.a}`).emit('profile:update', r.a);
+        io.to(`player:${taken.b}`).emit('profile:update', r.b);
+        io.to(`party:${party.code}`).emit('trade:done', { a: taken.a, b: taken.b });
+      } catch (err) {
+        io.to(`party:${party.code}`).emit('trade:failed', { error: err instanceof GameError ? err.message : 'Échange impossible' });
+        throw err;
+      } finally {
+        await broadcastTrade(party.code);
+      }
+      return {};
+    });
+
+    handler('trade:cancel', null, async () => {
+      const { party } = await myTrade();
+      await parties.clearTrade(party.code);
+      await broadcastTrade(party.code);
+    });
+
     handler('party:launch', null, async () => {
       const party = await currentParty();
       if (!party) throw new GameError('NOT_IN_PARTY', 'Aucun groupe', 409);
+      await parties.clearTrade(party.code);
+      io.to(`party:${party.code}`).emit('trade:state', null);
       return gameManager.launch(party.code, pid);
     });
 
@@ -237,6 +318,7 @@ export function setupSockets(deps) {
         } else {
           const party = await currentParty();
           if (party && party.status === 'lobby') {
+            await dropTradeOf(party.code);
             await parties.leave(party.code, pid);
             await broadcastParty(party.code);
           }

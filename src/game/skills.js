@@ -125,3 +125,23 @@ export function evolutionTitle(classDef, level, rules) {
   const t = classDef.titles ?? [classDef.name];
   return t[Math.min(t.length - 1, evolutionTier(level, rules))];
 }
+
+/**
+ * Compétence d'arme : une arme principale ou secondaire d'une autre classe donne la
+ * compétence du domaine de cette classe (emplacement « x »). Rang = rareté (unique : 5).
+ */
+export function weaponSkill(data, cls, equipment) {
+  const A = data.rules.affinity;
+  if (!A?.weaponSkills) return null;
+  const order = data.items.rarityOrder ?? [];
+  for (const type of ['weapon', 'offhand']) {
+    const ref = equipment?.[type];
+    const it = typeof ref === 'string' ? data.itemsById?.get(ref) : ref;
+    if (!it || !it.class || it.class === cls) continue;
+    const ws = A.weaponSkills[it.class];
+    if (!ws) continue;
+    const rank = it.unique ? 5 : Math.max(1, Math.min(5, order.indexOf(it.rarity) + 1));
+    return { ...ws, tier: 0, baseName: ws.name, rank, itemId: it.id, domain: it.class };
+  }
+  return null;
+}

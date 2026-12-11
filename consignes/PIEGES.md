@@ -14,6 +14,12 @@ Des problèmes déjà rencontrés sur ce projet. Vérifiez-les avant de déclare
 | Nombre de salles en dur | Le nombre de salles dépend maintenant de la taille du groupe (`roomsForParty`) | Utilisez `sim.roomsTotal`, côté client `this.total` |
 | Rang de portail visible sur la minimap | Spoile le choix des salles (demande explicite du joueur) | La minimap affiche « ? » pour les salles à venir et « ☠ » pour le boss |
 | Bots qui entrent par accident dans un portail | Équilibrage faussé | Le vote d'un portail demande 1 s de présence devant (`gates`) |
+| Cases de gouffre (`v: 1`) | Dans la simulation, ce sont des obstacles comme les autres (déplacements et tirs bloqués). Seul le client les dessine en abîme. Un décor ou un compte d'« obstacles solides » qui les inclut est faux | Filtrez `o.v` pour compter ou dessiner les blocs pleins. Côté client, `blockedGrid` vaut 2 pour le vide |
+| Meute placée sur une case libre mais étroite (salle en L, galeries) | Monstre coincé dans un mur | Placez les meutes avec `roomy()` (la case et ses 8 voisines sont libres), et ne revenez à `freeCell()` qu'en dernier recours |
+| Salle identifiée par son seul index | Avec les étages, le client ne redessine pas la salle (même index) | La clé est (index, étage), à la fois dans `setRoom` (`game.js`) et dans les identifiants (`c{index}f{étage}-…`, `saveId`) |
+| Test qui « tue tout » puis attend les portes | Avec les étages, les portes n'existent qu'au dernier étage | Utilisez `clearAll(sim)` (`test/helpers.js`), qui descend les étages |
+| Nouvelle compétence d'arme ou nouveau sort hors des 4 emplacements | L'index 5 est réservé à la compétence d'arme (`cd[5]`, entrée `skill: 5`) | Ne réutilisez pas l'index 5 ; la validation accepte `skill` de 1 à 5 |
+| Échange modifié après validation | Un joueur accepte une offre qui a changé | Toute nouvelle offre annule les deux validations (`trade:offer`). La transaction finale relit les profils (`players.trade`) |
 | Arrêter les conteneurs Docker du propriétaire | Perte de ses données de jeu | N'arrêtez que ce que vous avez lancé, par son nom |
 | `git push --force` ou push sur `main` | Historique détruit, ou travail non validé en production | Voir [WORKFLOW.md](WORKFLOW.md) |
 

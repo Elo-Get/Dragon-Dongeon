@@ -9,7 +9,7 @@ test('table d\'XP : 100 × (n − 1)² (section 4)', () => {
   for (const [lvl, xp] of Object.entries(expected)) assert.equal(xpForLevel(Number(lvl), data.rules), xp);
 });
 
-test('niveau atteint selon l\'XP cumulée, plafonné à 60 (progression longue au-delà de 20)', () => {
+test('niveau atteint selon l\'XP cumulée, plafonné au niveau maximal (progression très longue au-delà de 60)', () => {
   assert.equal(levelForXp(0, data.rules), 1);
   assert.equal(levelForXp(99, data.rules), 1);
   assert.equal(levelForXp(100, data.rules), 2);
@@ -17,9 +17,11 @@ test('niveau atteint selon l\'XP cumulée, plafonné à 60 (progression longue a
   assert.equal(levelForXp(8100, data.rules), 10);
   assert.equal(levelForXp(xpForLevel(20, data.rules), data.rules), 20);
   assert.equal(levelForXp(xpForLevel(21, data.rules) - 1, data.rules), 20);
-  assert.equal(levelForXp(10_000_000, data.rules), 60);
+  const max = data.rules.progression.maxLevel;
+  assert.equal(levelForXp(1e15, data.rules), max);
+  assert.equal(levelForXp(xpForLevel(max, data.rules) - 1, data.rules), max - 1);
   // chaque niveau au-delà de 20 coûte plus cher que le précédent
-  for (let n = 21; n <= 60; n++) assert.ok(xpForLevel(n + 1, data.rules) - xpForLevel(n, data.rules) >= xpForLevel(n, data.rules) - xpForLevel(n - 1, data.rules));
+  for (let n = 21; n < max; n++) assert.ok(xpForLevel(n + 1, data.rules) - xpForLevel(n, data.rules) >= xpForLevel(n, data.rules) - xpForLevel(n - 1, data.rules));
 });
 
 test('statistiques de classe (arrondi inférieur) : le guerrier a le plus de PV, d\'attaque et de défense', () => {

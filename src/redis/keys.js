@@ -6,6 +6,7 @@ export const K = {
   online: () => 'online',                                // ZSET joueurs en ligne (score = expiration)
   party: (code) => `party:${code}`,                      // 10 min — groupe et code d'invitation
   partyMembers: (code) => `party:${code}:members`,       // 10 min — membres du groupe
+  partyTrade: (code) => `party:${code}:trade`,           // 10 min — échange d'objets en cours dans le salon
   playerParty: (pid) => `player:${pid}:party`,           // 10 min — groupe courant du joueur
   playerGame: (pid) => `player:${pid}:game`,             // partie en cours du joueur
   reconnect: (pid) => `reconnect:${pid}`,                // 60 s — fenêtre de reconnexion

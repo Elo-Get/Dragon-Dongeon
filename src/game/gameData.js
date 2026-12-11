@@ -16,6 +16,7 @@ function assert(cond, msg) {
 
 export function validateGameData(data) {
   const { classes, enemies, items, rules } = data;
+  const GEAR = ['weapon', 'offhand', 'helmet', 'armor', 'legs'];
   assert(Object.keys(classes).length >= 3, 'au moins 3 classes attendues');
   for (const [id, c] of Object.entries(classes)) {
     assert(c.base && c.growth && c.basicAttack, `classe ${id} incomplète`);
@@ -68,6 +69,21 @@ export function validateGameData(data) {
   for (const n of rules.mastery?.nodes ?? []) assert(n.id && n.max > 0 && Object.keys(n.mods).length, `maîtrise : nœud ${n.id} incomplet`);
   for (const [id, ev] of Object.entries(rules.mystery?.events ?? {})) assert(ev.name && ev.weight > 0, `événement mystère ${id} incomplet`);
   if (rules.enchant) assert(rules.enchant.chance.length === rules.enchant.max, 'enchant.chance : une valeur par niveau');
+  for (const [k, w] of Object.entries(items.typeWeights)) assert(k === 'consumable' || GEAR.includes(k), `typeWeights : type inconnu ${k}`);
+  if (rules.affinity) {
+    for (const cls of Object.keys(classes)) {
+      assert(Object.values(rules.affinity.families).some((l) => l.includes(cls)), `affinité : classe ${cls} sans famille`);
+      assert(rules.affinity.domains[cls] && rules.affinity.weaponSkills[cls], `affinité : domaine ou compétence d'arme manquant pour ${cls}`);
+      const ws = rules.affinity.weaponSkills[cls];
+      for (const [k, v] of Object.entries(ws)) if (Array.isArray(v)) assert(v.length === ws.maxRank, `compétence d'arme ${ws.id} : ${k} doit avoir ${ws.maxRank} valeurs`);
+    }
+  }
+  for (const d of rules.dons?.list ?? []) {
+    assert(d.id && d.name && rules.dons.rarityWeights[d.rarity] !== undefined, `don ${d.id} incomplet`);
+    for (const k of Object.keys(d.mods)) assert(rules.mods.names[k], `don ${d.id} : bonus sans libellé ${k}`);
+  }
+  for (const it of items.items) for (const k of Object.keys(it.mods ?? {})) assert(rules.mods.names[k], `objet ${it.id} : bonus sans libellé ${k}`);
+  if (rules.dons) assert(items.items.some((i) => i.id === rules.dons.rerollItem), 'dons : objet de nouveau tirage inconnu');
   for (const [id, b] of Object.entries(enemies.bosses)) {
     assert(enemies.bossRarities.order.includes(b.rarity) && ranks.includes(b.minRank), `boss ${id} : rareté ou rang invalide`);
     for (const ph of ['1', '2']) {
@@ -82,7 +98,7 @@ export function validateGameData(data) {
   const sumSalle = Object.values(items.rarities).reduce((s, r) => s + r.chanceSalle, 0);
   const sumBoss = Object.values(items.rarities).reduce((s, r) => s + r.chanceBoss, 0);
   assert(Math.abs(sumSalle - 1) < 1e-9 && Math.abs(sumBoss - 1) < 1e-9, 'les chances de rareté doivent sommer à 100 %');
-  const equip = items.items.filter((i) => i.type === 'weapon' || i.type === 'armor');
+  const equip = items.items.filter((i) => GEAR.includes(i.type));
   for (const r of items.rarityOrder) assert(items.items.some((i) => i.type === 'relic' && i.rarity === r), `relique manquante de rareté ${r}`);
   const cons = items.items.filter((i) => i.type === 'consumable');
   assert(cons.length === 2, '2 consommables attendus');
@@ -92,7 +108,7 @@ export function validateGameData(data) {
     for (const k of Object.keys(c)) assert(k === 'gold' || items.items.some((i) => i.id === k && i.type === 'material'), `fusion : matériau inconnu ${k}`);
   }
   for (const cls of Object.keys(classes)) {
-    for (const type of ['weapon', 'armor']) {
+    for (const type of GEAR) {
       for (const r of items.rarityOrder) {
         assert(equip.some((i) => i.class === cls && i.type === type && i.rarity === r), `objet manquant ${cls}/${type}/${r}`);
       }
@@ -105,8 +121,9 @@ export function buildIndexes(raw) {
   const itemsById = new Map(raw.items.items.map((i) => [i.id, i]));
   const equipmentBy = {}; // equipmentBy[cls][type][rarity] = objet de base (niveau 1)
   const bandsBy = {}; // bandsBy[cls][type][rarity] = objets de toutes les gammes de niveau, triés par niveau requis
+  const GEAR = ['weapon', 'offhand', 'helmet', 'armor', 'legs'];
   for (const it of raw.items.items) {
-    if ((it.type !== 'weapon' && it.type !== 'armor') || it.unique) continue;
+    if (!GEAR.includes(it.type) || it.unique) continue;
     ((bandsBy[it.class] ??= {})[it.type] ??= {});
     (bandsBy[it.class][it.type][it.rarity] ??= []).push(it);
     if ((it.minLevel ?? 1) > 1) continue;
@@ -160,6 +177,10 @@ export function publicGameData(data) {
       mastery: data.rules.mastery,
       enchant: data.rules.enchant,
       mystery: data.rules.mystery,
+      dons: data.rules.dons,
+      affinity: data.rules.affinity,
+      backpack: data.rules.backpack,
+      ai: { names: data.rules.ai?.names },
       blessings: data.rules.blessings,
       gates: data.rules.gates,
       summons: data.rules.summons,
