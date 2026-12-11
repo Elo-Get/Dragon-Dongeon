@@ -21,6 +21,7 @@ Le script vérifie Docker, crée `.env` au besoin, **génère un secret JWT et u
 - Arrêter : `./scripts/start-public.sh --stop` (ou `npm run public:stop`).
 - Sans le script : renseignez `NGROK_AUTHTOKEN` dans `.env`, puis `docker compose --profile public up -d --build` ; le lien s'affiche dans `docker compose logs public-url`.
 - Lien fixe : réservez un domaine statique gratuit sur ngrok et mettez-le dans `NGROK_DOMAIN`.
+- Serveur permanent (démarrage au boot de la VM, mise à jour automatique à chaque merge sur `main` avec page de maintenance) : voir [deploy/vm/README.md](deploy/vm/README.md).
 
 ### Option 1 : architecture complète (Docker)
 

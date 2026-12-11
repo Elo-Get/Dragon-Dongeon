@@ -4,3 +4,6 @@ backups
 test
 docs
 *.log
+.runtime
+.git
+deploy

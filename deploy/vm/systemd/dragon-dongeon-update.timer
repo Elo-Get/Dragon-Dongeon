@@ -1,0 +1,11 @@
+# Vérifie GitHub toutes les minutes (premier passage 2 minutes après le boot).
+[Unit]
+Description=Dragon&Dongeon - verification des mises a jour
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

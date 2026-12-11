@@ -32,7 +32,7 @@ export function createApp(deps) {
 
   // ---------- public
   app.get('/health', wrap(async (_req, res) => {
-    const out = { instance: config.instanceId, mongo: 'ok', redis: 'ok' };
+    const out = { instance: config.instanceId, version: config.version, mongo: 'ok', redis: 'ok' };
     try { await repo.ping(); } catch { out.mongo = 'down'; }
     try { await redis.ping(); } catch { out.redis = 'down'; }
     res.status(out.mongo === 'ok' && out.redis === 'ok' ? 200 : 503).json(out);

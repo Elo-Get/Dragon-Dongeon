@@ -1,0 +1,31 @@
+# Chaque merge sur main est déployé automatiquement sur le serveur (deploy/vm/update.sh) :
+# les tests et la construction de l'image doivent passer avant de fusionner.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construction de l'image
+        run: docker build -t dragon-dongeon:ci .
+      - name: Configuration compose valide
+        run: docker compose --profile public config --quiet
+      - name: Scripts de déploiement
+        run: for f in deploy/vm/*.sh; do bash -n "$f"; done
