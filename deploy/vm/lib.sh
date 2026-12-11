@@ -99,10 +99,16 @@ end_maintenance() {
 
 # ---------------------------------------------------------------- services
 wait_healthy() { # les deux instances doivent répondre 200 sur /health
-  local timeout="${1:-180}" i
+  local timeout="${1:-180}" i ids restarts
   for ((i = 0; i < timeout; i += 3)); do
     if curl -fsS -m 2 http://127.0.0.1:3001/health >/dev/null 2>&1 &&
        curl -fsS -m 2 http://127.0.0.1:3002/health >/dev/null 2>&1; then return 0; fi
+    # échec rapide : une instance qui plante au démarrage redémarre en boucle, inutile d'attendre
+    ids="$(dc ps -a -q app1 app2 2>/dev/null || true)"
+    if [ -n "$ids" ]; then
+      restarts="$(docker inspect -f '{{.RestartCount}}' $ids 2>/dev/null | sort -n | tail -n1)"
+      if [ "${restarts:-0}" -ge 3 ]; then log "Les instances redémarrent en boucle ($restarts redémarrages)"; return 1; fi
+    fi
     sleep 3
   done
   return 1
