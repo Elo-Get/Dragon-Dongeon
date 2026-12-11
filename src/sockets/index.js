@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { parse, schemas, validateInput } from '../services/validation.js';
 import { GameError } from '../game/errors.js';
 import { metrics } from '../util/metrics.js';
+import { unlockedTier } from '../game/progression.js';
 
 export function setupSockets(deps) {
   const { io, auth, sessions, parties, rateLimiter, repo, gameManager, registry, data, logger, instanceId } = deps;
@@ -153,6 +154,18 @@ export function setupSockets(deps) {
       if (!party || party.status !== 'lobby') throw new GameError('NOT_IN_LOBBY', 'Pas de salon d\'attente', 409);
       if (party.leaderId !== pid) throw new GameError('NOT_LEADER', 'Seul le chef de groupe choisit la difficulté', 403);
       await parties.setDifficulty(party.code, difficulty);
+      await parties.resetReady(party.code);
+      await broadcastParty(party.code);
+    });
+
+    handler('party:tier', schemas.partyTier, async ({ tier }) => {
+      const party = await currentParty();
+      if (!party || party.status !== 'lobby') throw new GameError('NOT_IN_LOBBY', 'Pas de salon d\'attente', 409);
+      if (party.leaderId !== pid) throw new GameError('NOT_LEADER', 'Seul le chef de groupe choisit le palier', 403);
+      const doc = await repo.getPlayer(pid);
+      const max = unlockedTier(doc, data.rules);
+      if (tier > max) throw new GameError('TIER_LOCKED', `Palier ${tier} verrouillé : battez le boss du palier ${max} pour progresser`, 409);
+      await parties.setTier(party.code, tier);
       await parties.resetReady(party.code);
       await broadcastParty(party.code);
     });

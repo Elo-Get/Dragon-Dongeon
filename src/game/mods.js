@@ -3,9 +3,10 @@
 import { GameError } from './errors.js';
 import { evolutionTier } from './skills.js';
 import { playerStats } from './stats.js';
+import { masteryMods, enchantMods } from './progression.js';
 
 export const MOD_KEYS = ['atk', 'hp', 'def', 'speed', 'cdr', 'crit', 'critDmg', 'lifesteal', 'regen', 'thorns', 'onKillHeal', 'burn',
-  'execute', 'atkSpeed', 'dodge', 'bossDmg', 'gold', 'xp', 'summon', 'summonDmg', 'shieldOnRoom'];
+  'execute', 'atkSpeed', 'dodge', 'bossDmg', 'gold', 'xp', 'summon', 'summonDmg', 'shieldOnRoom', 'uniqueDrop'];
 
 export const EQUIP_TYPES = ['weapon', 'armor', 'relic'];
 
@@ -72,11 +73,14 @@ export function characterMods(data, cls, level, equipment = {}, paths = []) {
 /**
  * Statistiques complètes : base de classe + équipement, puis bonus en pourcentage (PV, attaque, défense),
  * vitesse de la classe et bonus passifs plafonnés.
+ * prog = { mastery, enchant } : maîtrise (au-delà du niveau 20) et enchantement des emplacements.
  */
-export function effectiveStats(data, cls, level, equipment = {}, paths = [], extra = []) {
+export function effectiveStats(data, cls, level, equipment = {}, paths = [], extra = [], prog = {}) {
   const base = playerStats(data, cls, level, equipment);
   const raw = characterMods(data, cls, level, equipment, paths);
   for (const m of extra) addMods(raw, m);
+  if (prog.mastery) addMods(raw, masteryMods(data.rules, prog.mastery));
+  if (prog.enchant) addMods(raw, enchantMods(data.rules, prog.enchant));
   const mods = capMods(raw, data.rules);
   return {
     maxHp: Math.round(base.maxHp * (1 + (mods.hp ?? 0))),

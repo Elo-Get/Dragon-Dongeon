@@ -103,6 +103,15 @@ export function createApp(deps) {
   app.post('/api/character/path', requireAuth, wrap(async (req, res) => {
     res.json(await players.choosePath(req.user.playerId, parse(schemas.path, req.body)));
   }));
+  app.post('/api/character/enchant', requireAuth, wrap(async (req, res) => {
+    res.json(await players.enchant(req.user.playerId, parse(schemas.enchant, req.body)));
+  }));
+  app.post('/api/character/mastery', requireAuth, wrap(async (req, res) => {
+    res.json(await players.upgradeMastery(req.user.playerId, parse(schemas.mastery, req.body)));
+  }));
+  app.post('/api/character/mastery/reset', requireAuth, wrap(async (req, res) => {
+    res.json(await players.resetMastery(req.user.playerId, parse(schemas.masteryReset, req.body)));
+  }));
   app.post('/api/character/skin', requireAuth, wrap(async (req, res) => {
     res.json(await players.setSkin(req.user.playerId, parse(schemas.skin, req.body)));
   }));

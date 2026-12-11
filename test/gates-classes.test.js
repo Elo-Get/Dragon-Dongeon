@@ -16,11 +16,14 @@ function clear(sim) {
 
 test('portails : 2 ou 3 sorties classées de E à S, triées du plus facile au plus dur', () => {
   for (let seed = 0; seed < 100; seed++) {
-    const doors = rollDoors(seed, 0, data, { difficulty: 'normal', rank: 'D' });
+    const all = rollDoors(seed, 0, data, { difficulty: 'normal', rank: 'D' });
+    const doors = all.filter((d) => !d.mystery);
     assert.ok(doors.length >= 2 && doors.length <= 3);
+    assert.ok(all.length - doors.length <= 1 && (all.length === doors.length || all.at(-1).mystery), 'au plus un portail mystère, en bas');
     for (let i = 1; i < doors.length; i++) assert.ok(rankIdx(doors[i].rank) >= rankIdx(doors[i - 1].rank));
+    const doorsRef = all;
     const room = generateRoom(seed, 0, data, false, { difficulty: 'normal', rank: 'D' });
-    assert.deepEqual(room.doors, doors);
+    assert.deepEqual(room.doors, doorsRef);
     assert.ok(doors.every((d) => d.x === room.width - 1 && !d.boss));
   }
   assert.ok(rollDoors(1, 3, data, {}).every((d) => d.boss), 'les sorties de la 4e salle mènent au boss');
@@ -39,10 +42,11 @@ test('difficulté : moins de portails difficiles en Facile qu\'en Cauchemar', ()
 test('choisir un portail plus dur : ennemis plus forts et plus nombreux, meilleur butin ; 5e salle = boss', () => {
   const run = (pick) => {
     const sim = makeSim({ n: 1, level: 10, seed: 7 });
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < sim.roomsTotal; i++) {
       clear(sim);
       const p = sim.players[0];
-      const door = pick === 'hard' ? sim.room.doors.at(-1) : sim.room.doors[0];
+      const real = sim.room.doors.filter((d) => !d.mystery);
+      const door = pick === 'hard' ? real.at(-1) : real[0];
       const idx = sim.roomIndex;
       p.x = sim.room.width - 1.5; p.y = door.y + 1;
       for (let k = 0; k < 40 && sim.roomIndex === idx; k++) sim.step(); // 1 s devant le portail pour voter
@@ -52,9 +56,9 @@ test('choisir un portail plus dur : ennemis plus forts et plus nombreux, meilleu
   const easy = run('easy');
   const hard = run('hard');
   for (const sim of [easy, hard]) {
-    assert.equal(sim.roomIndex, 4);
+    assert.equal(sim.roomIndex, sim.roomsTotal);
     assert.equal(sim.room.isBoss, true);
-    assert.equal(sim.path.length, 5);
+    assert.equal(sim.path.length, sim.roomsTotal + 1);
   }
   assert.ok(rankIdx(hard.room.rank) > rankIdx(easy.room.rank), `${hard.path} vs ${easy.path}`);
   assert.ok(hard.boss.maxHp > easy.boss.maxHp);

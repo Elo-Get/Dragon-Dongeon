@@ -82,7 +82,7 @@ test('PV des ennemis : facteur de salle × facteur coopératif', () => {
 
 test('boss : PV ×1,5 à 2 joueurs et passage en phase 2 sous 50 %', () => {
   const sim = makeSim({ n: 2 });
-  for (let i = 0; i < 4; i++) goToNextRoom(sim);
+  for (let i = 0; i < sim.roomsTotal; i++) goToNextRoom(sim);
   assert.equal(sim.room.isBoss, true);
   assert.equal(sim.boss.maxHp, Math.round(sim.bossDef.pv * sim.gate.factor * 1.5));
   sim.boss.hp = Math.floor(sim.boss.maxHp * 0.49);
@@ -93,13 +93,13 @@ test('boss : PV ×1,5 à 2 joueurs et passage en phase 2 sous 50 %', () => {
 
 test('boss vaincu : victoire, 3 objets et score complet', () => {
   const sim = makeSim({ n: 1 });
-  for (let i = 0; i < 4; i++) goToNextRoom(sim);
+  for (let i = 0; i < sim.roomsTotal; i++) goToNextRoom(sim);
   const events = clearRoom(sim);
   const cleared = events.find((e) => e.type === 'roomCleared');
   assert.ok(cleared.rewards.p0.loot.length >= 3, 'au moins 3 objets (plus selon la rareté du boss)');
   const end = events.find((e) => e.type === 'gameEnded');
   assert.equal(end.result.success, true);
-  assert.equal(end.result.roomsCleared, 4);
+  assert.equal(end.result.roomsCleared, sim.roomsTotal);
   assert.equal(end.result.bossKilled, true);
 });
 
@@ -117,13 +117,14 @@ test('déconnexion : retrait après 60 s, reconnexion possible avant', () => {
   assert.equal(removed, true);
 });
 
-test('partie jouée par des bots de niveau 10 : victoire, ~1 500 XP et ~500 or par joueur', () => {
+test('partie jouée par 4 bots de niveau 10 : 6 salles puis le boss, ~3 000 à 5 000 XP par joueur', () => {
   const sim = makeSim({ n: 4, level: 10, seed: 2026 });
-  playBots(sim, { seed: 4 });
+  assert.equal(sim.roomsTotal, 6);
+  playBots(sim, { seed: 4, maxSeconds: 900 });
   assert.equal(sim.result.success, true);
   for (const p of sim.result.players) {
-    assert.ok(p.xp > 1300 && p.xp < 2000, `xp ${p.xp}`);
-    assert.ok(p.gold > 400 && p.gold < 700, `or ${p.gold}`);
+    assert.ok(p.xp > 2500 && p.xp < 6000, `xp ${p.xp}`);
+    assert.ok(p.gold > 600 && p.gold < 2500, `or ${p.gold}`);
   }
 });
 

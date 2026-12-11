@@ -400,7 +400,110 @@ function dragon(ctx, o, P, C, opt) {
   ctx.restore();
 }
 
-const FAMILIES = { hound, skeleton, priest, imp, slime, mushroom: slime, bat, golem, spider, wraith, brute, knight, eye, mimic, dragon };
+// gobelin : petit, grandes oreilles, coutelas ; le gobelin du trésor porte un sac d'or
+function goblin(ctx, o, P, C, opt) {
+  const t = o.t; const fx = facing(o); const k = atkK(o, 0.25);
+  const hop = o.moving ? Math.abs(Math.sin(o.walk * 1.8)) * 2.5 : 0;
+  shadow(ctx, 8, 7);
+  ctx.translate(0, -hop); ctx.scale(fx, 1);
+  if (opt.sack) { // sac d'or sur le dos
+    ell(ctx, -6, -6, 6, 7, C('#8a6a2a'));
+    ctx.fillStyle = C('#5a4a0a'); ctx.fillRect(-8, -13, 4, 2);
+    for (let i = 0; i < 3; i++) glowDot(ctx, -8 + i * 3, -12 + Math.sin(t * 5 + i) * 1, 1, '#ffd54f', 6, o.hurt);
+  }
+  for (const [lx, ph] of [[-2.5, 0], [2.5, Math.PI]]) rr(ctx, lx - 1.2 + (o.moving ? Math.sin(o.walk * 1.8 + ph) * 1.5 : 0), 2, 2.4, 6, 1, C(P[1]));
+  ell(ctx, 0, -1, 5, 6, C(P[1]));
+  ell(ctx, 0, -1, 4, 5, C(P[0]));
+  circ(ctx, 1, -9, 5.5, C(P[0]));
+  ctx.fillStyle = C(P[0]); // oreilles pointues
+  ctx.beginPath(); ctx.moveTo(-3, -10); ctx.lineTo(-10, -13 + Math.sin(t * 4) * 1); ctx.lineTo(-3, -7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(5, -10); ctx.lineTo(11, -14 + Math.sin(t * 4 + 1) * 1); ctx.lineTo(5, -7); ctx.fill();
+  glowDot(ctx, 3, -10, 1.2, P[2], 6, o.hurt);
+  ctx.fillStyle = C('#fff'); ctx.fillRect(1, -6.5, 4, 1);
+  if (opt.sword) {
+    const sw = k !== null ? -1.4 + k * 2.6 : -0.3;
+    ctx.save(); ctx.translate(5, -2); ctx.rotate(sw);
+    ctx.fillStyle = C('#c9ced9'); ctx.fillRect(0, -1, 8, 2);
+    ctx.fillStyle = C(P[1]); ctx.fillRect(-2, -1.5, 2, 3);
+    ctx.restore();
+  }
+}
+
+// sylvain : tronc noueux, bras-branches, feuillage
+function treant(ctx, o, P, C) {
+  const t = o.t; const fx = facing(o); const k = atkK(o, 0.5);
+  const sway = Math.sin(t * 1.8 + o.seed) * 1.5;
+  shadow(ctx, 9, 13);
+  ctx.scale(fx, 1);
+  for (const [lx, ph] of [[-5, 0], [4, Math.PI]]) rr(ctx, lx - 2.5, 1 - (o.moving ? Math.max(0, Math.sin(o.walk * 0.8 + ph)) * 2 : 0), 5, 9, 2, C(shade(P[0], -0.3)));
+  rr(ctx, -7, -16, 14, 20, 4, C(P[0]));
+  ctx.strokeStyle = C(P[1]); ctx.lineWidth = 1;
+  for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-5 + i * 4, -14); ctx.lineTo(-4 + i * 4 + sway * 0.3, 2); ctx.stroke(); }
+  const reach = k !== null ? Math.sin(k * Math.PI) * 7 : 0;
+  ctx.strokeStyle = C(P[0]); ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(5, -10); ctx.quadraticCurveTo(12 + reach, -12, 14 + reach, -4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-5, -10); ctx.quadraticCurveTo(-12, -14 + sway, -13, -6); ctx.stroke();
+  for (const [x, y, r] of [[-6, -20, 6], [3, -23, 7], [8, -18, 5], [-1, -16, 5]]) circ(ctx, x + sway * 0.4, y, r, C(shade(P[2], -0.35)));
+  for (const [x, y] of [[-3, -22], [5, -20]]) circ(ctx, x + sway * 0.4, y, 2, C(P[2]));
+  glowDot(ctx, -2, -9, 1.2, P[2], 8, o.hurt); glowDot(ctx, 3, -9, 1.2, P[2], 8, o.hurt);
+}
+
+// serpent : corps ondulant en segments, tête dressée
+function serpent(ctx, o, P, C, opt) {
+  const t = o.t; const fx = facing(o); const k = atkK(o, 0.3);
+  shadow(ctx, 7, 12);
+  ctx.scale(fx, 1);
+  const n = opt.heads ? 9 : 7;
+  for (let i = n; i >= 0; i--) {
+    const x = -i * 2.4;
+    const y = 4 + Math.sin(t * 6 - i * 0.8) * 2 * (o.moving ? 1 : 0.4);
+    circ(ctx, x, y, 3.6 - i * 0.2, C(i % 2 ? P[0] : shade(P[0], 0.15)));
+  }
+  const strike = k !== null ? Math.sin(k * Math.PI) * 5 : 0;
+  const heads = opt.heads ? [[-0.5, 0], [0, 1], [0.5, 2]] : [[0, 0]];
+  for (const [a, ph] of heads) {
+    ctx.save(); ctx.translate(2, 2); ctx.rotate(-1.1 + a + Math.sin(t * 3 + ph) * 0.1);
+    ctx.strokeStyle = C(P[0]); ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(9 + strike, 0); ctx.stroke();
+    ell(ctx, 11 + strike, 0, 4.5, 3.2, C(P[0]));
+    ctx.fillStyle = C(P[1]); ctx.fillRect(13 + strike, 0.6, 3, 0.8);
+    glowDot(ctx, 12 + strike, -1.3, 0.9, P[2], 6, o.hurt);
+    ctx.restore();
+  }
+}
+
+// démon : cornes, ailes, queue fouettante, corps flamboyant
+function demon(ctx, o, P, C, opt) {
+  const t = o.t; const fx = facing(o); const k = atkK(o, 0.35);
+  const bob = Math.sin(t * 3 + o.seed) * 1;
+  shadow(ctx, 9, 10);
+  ctx.scale(fx, 1); ctx.translate(0, bob);
+  for (const s of [-1, 1]) { // ailes
+    const flap = Math.sin(t * 5) * 0.25;
+    ctx.save(); ctx.translate(-3, -12); ctx.rotate(s * (0.5 + flap) - 0.4);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-14, -10); ctx.lineTo(-11, -2); ctx.lineTo(-15, 3); ctx.lineTo(-8, 3); ctx.closePath();
+    ctx.fillStyle = C(shade(P[1], 0.1)); ctx.fill(); ctx.restore();
+  }
+  ctx.strokeStyle = C(P[1]); ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-5, 2); ctx.quadraticCurveTo(-14, 6 + Math.sin(t * 5) * 3, -13, -4); ctx.stroke();
+  for (const [lx, ph] of [[-3, 0], [3, Math.PI]]) rr(ctx, lx - 1.8, 0, 3.6, 9 - (o.moving ? Math.max(0, Math.sin(o.walk + ph)) * 2 : 0), 1.5, C(P[1]));
+  rr(ctx, -6, -14, 12, 15, 4, C(P[0]));
+  ctx.strokeStyle = C(P[2]); ctx.lineWidth = 1; ctx.globalAlpha *= 0.5 + 0.5 * Math.sin(t * 7);
+  ctx.beginPath(); ctx.moveTo(-3, -11); ctx.lineTo(0, -6); ctx.lineTo(-2, -2); ctx.stroke();
+  ctx.globalAlpha = o.alpha ?? 1;
+  circ(ctx, 1, -18, 5.5, C(P[0]));
+  ctx.fillStyle = C('#f2e6d0');
+  ctx.beginPath(); ctx.moveTo(-2, -21); ctx.quadraticCurveTo(-7, -26, -5, -30); ctx.lineTo(-1, -23); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(4, -21); ctx.quadraticCurveTo(9, -26, 7, -30); ctx.lineTo(3, -23); ctx.fill();
+  glowDot(ctx, 3, -18.5, 1.3, P[2], 10, o.hurt);
+  const sw = k !== null ? -1.2 + k * 2.4 : 0.2;
+  ctx.save(); ctx.translate(5, -8); ctx.rotate(sw);
+  ctx.fillStyle = C(P[2]); ctx.beginPath(); ctx.moveTo(0, -1.5); ctx.lineTo(12, 0); ctx.lineTo(0, 1.5); ctx.fill();
+  ctx.restore();
+  if (opt.p2 && Math.random() < 0.3) glowDot(ctx, (Math.random() - 0.5) * 12, -8 - Math.random() * 10, 1, P[2], 6, false);
+}
+
+const FAMILIES = { hound, skeleton, priest, imp, slime, mushroom: slime, bat, golem, spider, wraith, brute, knight, eye, mimic, dragon, goblin, treant, serpent, demon };
 
 /**
  * Dessine un monstre. def = type de monstre (enemies.json) ; o = animation (t, face, walk, moving, atk, hurt, seed, x, y).
@@ -428,6 +531,7 @@ export function drawMonster(ctx, def, o, opts = {}) {
   const opt = {
     sword: def.sword, crossbow: def.crossbow, state: opts.state, mushroom: fam === 'mushroom',
     smile: opts.smile, staff: opts.staff, crown: opts.crown, cape: opts.cape, helm: def.helm, p2: opts.p2, breath: opts.breath,
+    sack: def.sack, heads: opts.heads,
   };
   (FAMILIES[fam] ?? hound)(ctx, o, P, C, opt);
   ctx.restore();
@@ -439,9 +543,9 @@ export const ELITE_COLOR = { enrage: '#ff5252', blinde: '#9fd0ff', vampire: '#d8
 /** Boss : famille agrandie, couronne et aura de rareté. */
 export function drawBossSprite(ctx, boss, def, o, { rarityColor = '#fff', phase = 1, state } = {}) {
   const sprite = def.sprite;
-  const famBy = { spider: 'spider', brute: 'brute', mimic: 'mimic', knight: 'knight', hound: 'hound', eye: 'eye', lich: 'wraith', statue: 'golem', dragon: 'dragon', monarch: 'knight' };
+  const famBy = { spider: 'spider', brute: 'brute', mimic: 'mimic', knight: 'knight', hound: 'hound', eye: 'eye', lich: 'wraith', statue: 'golem', dragon: 'dragon', monarch: 'knight', goblin: 'goblin', treant: 'treant', serpent: 'serpent', demon: 'demon' };
   const fam = famBy[sprite] ?? 'golem';
-  const base = { golem: 0.7, wraith: 0.38, knight: 0.42, dragon: 0.5, hound: 0.4, spider: 0.36, brute: 0.48, mimic: 0.45, eye: 0.45 }[fam] ?? 0.45;
+  const base = { golem: 0.7, wraith: 0.38, knight: 0.42, dragon: 0.5, hound: 0.4, spider: 0.36, brute: 0.48, mimic: 0.45, eye: 0.45, goblin: 0.34, treant: 0.62, serpent: 0.42, demon: 0.45 }[fam] ?? 0.45;
   const scale = (def.radius ?? 1) / base;
   // aura de rareté au sol
   ctx.save();
@@ -464,9 +568,10 @@ export function drawBossSprite(ctx, boss, def, o, { rarityColor = '#fff', phase 
     p2: phase === 2,
     breath: sprite === 'dragon' && (state === 'spiral' || phase === 2),
     state: state === 'charging' ? 'c' : null,
+    heads: sprite === 'serpent',
   };
   drawMonster(ctx, { ...def, family: fam }, o, opts);
-  if (sprite === 'lich') { // couronne flottante
+  if (sprite === 'lich' || sprite === 'goblin') { // couronne flottante
     ctx.save();
     ctx.translate(o.x, o.y - 18 * scale - 6);
     ctx.fillStyle = o.hurt ? '#fff' : '#ffd54f';

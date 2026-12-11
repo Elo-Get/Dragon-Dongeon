@@ -11,8 +11,8 @@ const RES = 2; // résolution interne doublée : sprites et effets plus nets
 const INTERP_DELAY = 100; // ms de retard d'affichage pour interpoler entre deux états (20 Hz)
 const ATTACK_FX = new Set(['slash', 'cast', 'claw', 'dash']);
 // rayon « normal » de chaque famille de monstre : sert à agrandir les grandes espèces
-const FAMILY_BASE = { hound: 0.4, skeleton: 0.38, priest: 0.38, imp: 0.32, slime: 0.36, mushroom: 0.36, bat: 0.28, golem: 0.7, spider: 0.36, wraith: 0.38, brute: 0.48, knight: 0.42, eye: 0.45, mimic: 0.45 };
-const CHEST_COLOR = { bois: ['#8a5a2b', '#5b3a1c', '#d9a334'], argent: ['#9aa3b5', '#5b6375', '#e6ecff'], or: ['#d9a334', '#8a5a10', '#fff2b0'], systeme: ['#1f3f6b', '#0b1a33', '#7cc4ff'], eclat: ['#5a0f24', '#2a0512', '#ff2e63'] };
+const FAMILY_BASE = { hound: 0.4, skeleton: 0.38, priest: 0.38, imp: 0.32, slime: 0.36, mushroom: 0.36, bat: 0.28, golem: 0.7, spider: 0.36, wraith: 0.38, brute: 0.48, knight: 0.42, eye: 0.45, mimic: 0.45, goblin: 0.34, treant: 0.62, serpent: 0.36, demon: 0.45 };
+const CHEST_COLOR = { mystere: ['#5a1a8a', '#2a0a4a', '#ff8a1f'], bois: ['#8a5a2b', '#5b3a1c', '#d9a334'], argent: ['#9aa3b5', '#5b6375', '#e6ecff'], or: ['#d9a334', '#8a5a10', '#fff2b0'], systeme: ['#1f3f6b', '#0b1a33', '#7cc4ff'], eclat: ['#5a0f24', '#2a0512', '#ff2e63'] };
 const FX_COLORS = { ice: ['#e6fbff', '#9fe7ff', '#5cc8ff'], void: ['#ff7aa2', '#b26bff', '#3d1a78'], holy: ['#fff2b0', '#ffd54f', '#c89bff'], fire: ['#ffd27a', '#ff8a3d', '#ff5a1f'] };
 const lerpHex = (a, b, k) => {
   const pa = parseInt(a.slice(1), 16); const pb = parseInt(b.slice(1), 16);
@@ -41,6 +41,11 @@ export class Game {
     this.skins = new Map(info.players.map((p) => [p.playerId, p.skin ?? DEFAULT_SKIN[p.cls]]));
     this.difficulty = info.difficulty ?? 'normal';
     this.path = info.path ?? (info.rank ? [info.rank] : []);
+    this.total = info.total ?? (this.data.rules.dungeon?.rooms ?? 4) + 1;
+    this.tier = info.tier ?? 1;
+    this.pad = { prev: [], active: false, aim: null, levelUp: false, connected: false };
+    this.buffer = null;
+    this.minimapOn = localStorage.getItem('dd.minimap') !== '0';
     this.view = { scale: 1, ox: 0, oy: 0, dpr: 1, w: 0, h: 0 };
     this.mouseCss = { x: 0, y: 0 };
     this.cam = null;
@@ -61,7 +66,8 @@ export class Game {
     $('#path-choice').hidden = true;
     this.applyChatSetting();
     const diff = this.data.rules.gates?.difficulties?.[this.difficulty];
-    this.banner('[SYSTÈME] Un donjon s\'est ouvert', `${info.players.length} chasseur(s) · difficulté ${diff?.name ?? this.difficulty}`, true);
+    this.banner('[SYSTÈME] Un donjon s\'est ouvert', `Palier ${this.tier} · ${info.players.length} chasseur(s) · ${this.total - 1} salles + boss · difficulté ${diff?.name ?? this.difficulty}`, true);
+    $('#hud-map').hidden = !this.minimapOn;
   }
 
   destroy() {
@@ -92,7 +98,7 @@ export class Game {
     this.skillKey = null; // HUD reconstruit avec les nouvelles étiquettes
     const b = this.binds;
     const lbl = (a) => shortLabel(b, a) || '—';
-    $('#game-help').textContent = `${['up', 'left', 'down', 'right'].map(lbl).join('')} : se déplacer · ${lbl('attack')} : attaquer · ${['spell1', 'spell2', 'spell3', 'spell4'].map(lbl).join(' ')} : sorts · ${lbl('levelUp')} + sort : améliorer · ${lbl('potion')} / ${lbl('elixir')} : potion / élixir · ${lbl('inventory')} : équipement · Tab : scores · Échap : menu`;
+    $('#game-help').textContent = `${['up', 'left', 'down', 'right'].map(lbl).join('')} : se déplacer · ${lbl('attack')} : attaquer · ${['spell1', 'spell2', 'spell3', 'spell4'].map(lbl).join(' ')} : sorts · ${lbl('levelUp')} + sort : améliorer · ${lbl('potion')} / ${lbl('elixir')} : potion / élixir · ${lbl('inventory')} : équipement · ${lbl('minimap')} : minimap · Tab : scores · Échap : menu · 🎮 manette compatible`;
   }
 
   isHeld(action) {
@@ -102,19 +108,31 @@ export class Game {
   press(code, e) {
     const actions = this.amap.get(code) ?? [];
     if (actions.length && e) e.preventDefault();
-    for (const a of actions) {
-      const n = { spell1: 1, spell2: 2, spell3: 3, spell4: 4 }[a];
-      if (n) {
-        if (this.isHeld('levelUp')) this.pending.upgrade = SLOTS[n - 1];
-        else this.pending.skill = n;
-      } else if (a === 'potion') this.pending.use = 'potion-soin';
-      else if (a === 'elixir') this.pending.use = 'elixir-force';
-      else if (a === 'inventory') this.toggleInventory();
-      else if (a === 'scoreboard') this.showScore(true);
-      else if (a === 'chat') {
-        if (gameChatEnabled()) $('#game-chat-input').focus();
-        else toast('Chat en partie désactivé : activez-le dans le menu (Échap) ou les options');
+    for (const a of actions) this.act(a);
+  }
+
+  /** Une action de jeu (touche ou bouton de manette). */
+  act(a) {
+    const n = { spell1: 1, spell2: 2, spell3: 3, spell4: 4 }[a];
+    if (n) {
+      if (this.isHeld('levelUp') || this.pad.levelUp) this.pending.upgrade = SLOTS[n - 1];
+      else {
+        this.pending.skill = n;
+        // sort presque rechargé : l'appui est mémorisé et relancé dès qu'il est prêt (0,4 s)
+        const cd = this.latest()?.players.find((p) => p.id === this.myId)?.cd?.[n - 1] ?? 0;
+        if (cd > 0 && cd <= 0.45) this.buffer = { n, until: performance.now() + 450 };
       }
+    } else if (a === 'minimap') {
+      this.minimapOn = !this.minimapOn;
+      localStorage.setItem('dd.minimap', this.minimapOn ? '1' : '0');
+      $('#hud-map').hidden = !this.minimapOn;
+    } else if (a === 'potion') this.pending.use = 'potion-soin';
+    else if (a === 'elixir') this.pending.use = 'elixir-force';
+    else if (a === 'inventory') this.toggleInventory();
+    else if (a === 'scoreboard') this.showScore(true);
+    else if (a === 'chat') {
+      if (gameChatEnabled()) $('#game-chat-input').focus();
+      else toast('Chat en partie désactivé : activez-le dans le menu (Échap) ou les options');
     }
   }
 
@@ -151,6 +169,7 @@ export class Game {
       const r = this.canvas.getBoundingClientRect();
       this.mouseCss.x = e.clientX - r.left;
       this.mouseCss.y = e.clientY - r.top;
+      this.pad.active = false;
       this.updateMouseWorld();
     });
     on(this.canvas, 'mousedown', (e) => {
@@ -165,6 +184,7 @@ export class Game {
   }
 
   moveVector() {
+    if (this.pad.move) return this.pad.move;
     let x = 0;
     let y = 0;
     if (this.isHeld('up')) y -= 1;
@@ -178,11 +198,17 @@ export class Game {
   sendInput() {
     if (this.ended) return;
     const menu = !$('#game-menu').hidden || this.hubOpen();
+    const aim = this.pad.active ? this.padAim() : this.mouse;
     const base = {
       move: menu ? { x: 0, y: 0 } : this.moveVector(),
-      aim: { x: Math.round(this.mouse.x * 100) / 100, y: Math.round(this.mouse.y * 100) / 100 },
-      attack: !menu && this.isHeld('attack'),
+      aim: { x: Math.round(aim.x * 100) / 100, y: Math.round(aim.y * 100) / 100 },
+      attack: !menu && (this.isHeld('attack') || this.pad.attack === true),
     };
+    if (this.buffer) {
+      const cd = this.latest()?.players.find((p) => p.id === this.myId)?.cd?.[this.buffer.n - 1] ?? 0;
+      if (performance.now() > this.buffer.until) this.buffer = null;
+      else if (cd <= 0) { this.pending.skill = this.buffer.n; this.buffer = null; }
+    }
     const key = JSON.stringify(base);
     const hasAction = this.pending.skill || this.pending.use || this.pending.upgrade || this.pending.equip;
     const now = performance.now();
@@ -193,6 +219,61 @@ export class Game {
     this.lastSent = key;
     this.lastSentAt = now;
     this.socket.emit('game:input', input);
+  }
+
+  // ---------------------------------------------------------------- manette (API Gamepad, disposition standard)
+  /**
+   * Stick gauche : déplacement · stick droit : visée (sinon visée assistée sur l'ennemi le plus proche)
+   * RT / RB : attaque · A B X Y : sorts 1 à 4 · LB maintenu + sort : améliorer · croix haut / bas : potion / élixir
+   * croix gauche : équipement · croix droite : minimap · Select : scores · Start : menu.
+   */
+  pollGamepad() {
+    const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+    const gp = pads.find((p) => p.mapping === 'standard') ?? pads[0];
+    if (!gp) { if (this.pad.connected) { this.pad = { prev: [], active: false, aim: null, levelUp: false, connected: false }; } return; }
+    if (!this.pad.connected) { this.pad.connected = true; toast('🎮 Manette détectée : stick gauche pour bouger, stick droit pour viser, A B X Y pour les sorts', 'ok'); this.reloadBinds(); }
+    const dz = (v) => (Math.abs(v) < 0.22 ? 0 : v);
+    const btn = (i) => !!gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5);
+    const pressed = (i) => btn(i) && !this.pad.prev[i];
+    const lx = dz(gp.axes[0] ?? 0);
+    const ly = dz(gp.axes[1] ?? 0);
+    const rx = dz(gp.axes[2] ?? 0);
+    const ry = dz(gp.axes[3] ?? 0);
+    const any = lx || ly || rx || ry || gp.buttons.some((b) => b.pressed);
+    if (any) this.pad.active = true;
+    const menuOpen = !$('#game-menu').hidden;
+    if (pressed(9)) this.toggleMenu();
+    if (pressed(1) && (!$('#game-inventory').hidden || !$('#path-choice').hidden)) { this.toggleInventory(false); $('#path-choice').hidden = true; }
+    if (!menuOpen) {
+      const n = Math.hypot(lx, ly);
+      this.pad.move = n ? { x: lx / Math.max(1, n), y: ly / Math.max(1, n) } : null;
+      this.pad.aimDir = Math.hypot(rx, ry) > 0.3 ? { x: rx, y: ry } : null;
+      this.pad.attack = btn(7) || btn(5) || !!this.pad.aimDir;
+      this.pad.levelUp = btn(4);
+      [[0, 'spell1'], [1, 'spell2'], [2, 'spell3'], [3, 'spell4'], [12, 'potion'], [13, 'elixir'], [14, 'inventory'], [15, 'minimap']].forEach(([i, a]) => {
+        if (pressed(i) && !(i === 1 && !$('#game-inventory').hidden)) this.act(a);
+      });
+      if (btn(8) !== !!this.pad.prev[8]) this.showScore(btn(8));
+    } else { this.pad.move = null; this.pad.attack = false; }
+    this.pad.prev = gp.buttons.map((b) => b.pressed || b.value > 0.5);
+  }
+
+  /** Point visé à la manette : stick droit, sinon l'ennemi le plus proche, sinon devant soi. */
+  padAim() {
+    const s = this.latest();
+    const me = s?.players.find((p) => p.id === this.myId);
+    if (!me) return this.mouse;
+    if (this.pad.aimDir) return { x: me.x + this.pad.aimDir.x * 5, y: me.y + this.pad.aimDir.y * 5 };
+    let best = null;
+    let bd = 9 * 9;
+    for (const e of [...(s.enemies ?? []), ...(s.boss ? [s.boss] : [])]) {
+      const d = (e.x - me.x) ** 2 + (e.y - me.y) ** 2;
+      if (d < bd) { bd = d; best = e; }
+    }
+    if (best) return { x: best.x, y: best.y };
+    const m = this.pad.move ?? this.pad.lastMove ?? { x: 1, y: 0 };
+    if (this.pad.move) this.pad.lastMove = this.pad.move;
+    return { x: me.x + m.x * 4, y: me.y + m.y * 4 };
   }
 
   measurePing() {
@@ -325,6 +406,8 @@ export class Game {
     this.room = room;
     if (meta.path) this.path = meta.path;
     else if (room.rank && this.path.length <= index) this.path.push(room.rank);
+    if (meta.total) this.total = meta.total;
+    if (meta.tier) this.tier = meta.tier;
     this.snaps = [];
     this.trails.clear();
     this.vfx.decals = [];
@@ -333,11 +416,13 @@ export class Game {
     this.resize();
     this.prerender();
     const g = gateInfo(room.rank);
-    const total = (this.data.rules.dungeon?.rooms ?? 4) + 1;
+    const total = this.total;
     const biome = this.data.enemies.biomes?.[room.biome];
     const hud = $('#hud-room');
     hud.innerHTML = '';
-    hud.append(h('span', { class: 'rank-badge', style: `--rc:${g.color}` }, g.rank), room.isBoss ? ` Salle du boss (${index + 1}/${total})` : ` Salle ${index + 1} / ${total}`, biome ? h('small', {}, ` · ${biome.name}`) : '');
+    hud.append(h('span', { class: 'rank-badge', style: `--rc:${g.color}` }, g.rank), room.isBoss ? ` Salle du boss (${index + 1}/${total})` : ` Salle ${index + 1} / ${total}`,
+      h('small', {}, ` · Palier ${this.tier}${biome ? ` · ${biome.name}` : ''}`));
+    const ev = room.event ? this.data.rules.mystery?.events?.[room.event] : null;
     this.renderPath();
     if (room.isBoss) {
       const b = this.data.enemies.bosses?.[room.boss];
@@ -345,6 +430,9 @@ export class Game {
       const rare = ['mythique', 'legendaire'].includes(b?.rarity);
       this.banner(`[SYSTÈME] ${br?.names?.[b?.rarity] ?? 'Boss'} : ${b?.name ?? '?'}`, `${b?.title ?? ''} — Portail ${g.rank}${rare ? ' · probabilité d\'apparition infime' : ''}`, true, rare ? 4200 : 3000);
       if (rare) { this.vfx.shake = 900; document.body.classList.add('rare-boss'); setTimeout(() => document.body.classList.remove('rare-boss'), 3500); }
+    } else if (ev) {
+      this.banner(`[SYSTÈME] Donjon mystère : ${ev.name}`, ev.desc, true, 3600);
+      this.vfx.shake = 300;
     } else if (index > 0) this.banner(`[SYSTÈME] ${g.name} · ${biome?.name ?? ''}`, 'Éliminez tous les ennemis · les coffres se ramassent en marchant dessus', true);
   }
 
@@ -353,7 +441,7 @@ export class Game {
     const root = $('#hud-path');
     if (!root) return;
     root.innerHTML = '';
-    const total = (this.data.rules.dungeon?.rooms ?? 4) + 1;
+    const total = this.total;
     for (let i = 0; i < total; i++) {
       const r = this.path[i];
       const g = r ? gateInfo(r) : null;
@@ -424,21 +512,32 @@ export class Game {
       const mine = e.gains?.[this.myId];
       if (!mine) return;
       toast(`${kind}${e.by !== this.myId ? ` (ouvert par ${name(e.by)})` : ''} : +${mine.gold} or`, 'ok');
-      for (const id of mine.loot ?? []) toast(`Butin : ${item(id).name} (${this.data.items.rarities[item(id).rarity].name})`, 'ok');
+      for (const id of mine.loot ?? []) {
+        toast(`Butin : ${item(id).name} (${this.data.items.rarities[item(id).rarity].name})`, 'ok');
+        if (item(id).unique) { this.banner(`[SYSTÈME] OBJET UNIQUE : ${item(id).name}`, item(id).desc ?? '', true, 4200); this.vfx.shake = 500; }
+      }
       if (mine.blessing) {
         const b = this.data.rules.blessings?.find((x) => x.id === mine.blessing);
         this.banner(`[SYSTÈME] Bénédiction : ${b?.name ?? ''}`, `${modsList(b?.mods).join(' · ')} jusqu'à la fin du donjon`, true);
       }
     } else if (e.type === 'gateChosen') {
       const g = gateInfo(e.rank);
-      toast(`Portail ${g.rank} franchi${e.boss ? ' — un boss vous attend' : ''}`, 'ok');
+      toast(e.mystery ? 'Portail mystère franchi…' : `Portail ${g.rank} franchi${e.boss ? ' — un boss vous attend' : ''}`, 'ok');
+    } else if (e.type === 'mystery') {
+      const ev = this.data.rules.mystery?.events?.[e.event];
+      if (e.state === 'wave') this.banner(`[SYSTÈME] Vague ${e.wave} / ${e.waves}`, 'De nouveaux ennemis surgissent !', true, 1800);
+      else if (e.state === 'escaped') this.banner('Le gobelin s\'est enfui…', 'Son trésor disparaît avec lui', false, 2600);
+      else if (e.state === 'won') this.banner(`[SYSTÈME] ${ev?.name ?? 'Événement'} : réussite !`, 'Un coffre mystère est apparu (chance d\'objet unique)', true, 3000);
     } else if (e.type === 'roomCleared') {
       const mine = e.rewards[this.myId];
       const nDoors = this.room?.doors?.length ?? 1;
       if (e.bonus) toast('Mimique vaincue !', 'ok');
       else if (!e.isBoss) this.banner('[SYSTÈME] Salle terminée', `${nDoors} portails ouverts : restez 1 s devant celui de votre choix (vote du groupe)${mine ? ` · +${mine.xp} XP · +${mine.gold} or` : ''}`, true);
       if (mine) {
-        for (const id of mine.loot) toast(`Butin : ${item(id).name} (${this.data.items.rarities[item(id).rarity].name})`, 'ok');
+        for (const id of mine.loot) {
+          toast(`Butin : ${item(id).name} (${this.data.items.rarities[item(id).rarity].name})`, 'ok');
+          if (item(id).unique) this.banner(`[SYSTÈME] OBJET UNIQUE : ${item(id).name}`, item(id).desc ?? '', true, 4200);
+        }
         const mats = {};
         for (const id of mine.materials ?? []) mats[id] = (mats[id] ?? 0) + 1;
         for (const [id, q] of Object.entries(mats)) toast(`Matériau : ${item(id).name} × ${q}`, 'ok');
@@ -522,6 +621,17 @@ export class Game {
       $('#hud-buffs').textContent = buffs.join(' · ');
       $('#btn-path').hidden = !(me.pc > 0);
       this.renderSkills(me);
+      this.lowHp = me.a && me.hp / me.mhp < 0.3;
+    }
+    const evEl = $('#hud-event');
+    if (evEl) {
+      const ev = s.ev ? this.data.rules.mystery?.events?.[s.ev.id] : null;
+      evEl.hidden = !ev;
+      if (ev) {
+        const extra = s.ev.id === 'tresor' ? (s.ev.esc ? `fuite dans ${s.ev.esc} s !` : '') : s.ev.id === 'arene' ? `vague ${s.ev.w} / ${s.ev.n}` : (s.phase === 'fight' ? 'coffre scellé' : 'coffre ouvert !');
+        evEl.textContent = `? ${ev.name}${extra ? ` — ${extra}` : ''}`;
+        evEl.classList.toggle('urgent', s.ev.id === 'tresor' && s.ev.esc > 0 && s.ev.esc <= 8);
+      }
     }
     const party = $('#hud-party');
     party.innerHTML = '';
@@ -592,7 +702,7 @@ export class Game {
     els[5].querySelector('.n').textContent = me.it[1];
     const pts = pointsAvailable(ranks, me.lv);
     const ptsEl = els[6];
-    ptsEl.hidden = pts === 0;
+    ptsEl.hidden = pts === 0 || !skills.some((sk) => canUpgrade(ranks, sk, me.lv));
     ptsEl.textContent = `${pts} point${pts > 1 ? 's' : ''} de compétence`;
   }
 
@@ -626,10 +736,25 @@ export class Game {
     const me = s?.players.find((p) => p.id === this.myId) ?? s?.players[0];
     const RW = this.room.width * TILE * v.scale;
     const RH = this.room.height * TILE * v.scale;
-    const fx = me ? me.x * TILE : (this.room.width * TILE) / 2;
-    const fy = me ? me.y * TILE : (this.room.height * TILE) / 2;
-    const tx = RW <= v.w ? (v.w - RW) / 2 : Math.min(0, Math.max(v.w - RW, v.w / 2 - fx * v.scale));
-    const ty = RH <= v.h ? (v.h - RH) / 2 : Math.min(0, Math.max(v.h - RH, v.h / 2 - fy * v.scale));
+    // la caméra regarde un peu vers la visée (souris ou stick) : on voit venir les ennemis
+    const aim = this.pad.active ? this.padAim() : this.mouse;
+    let lx = 0;
+    let ly = 0;
+    if (me && aim) {
+      const dx = aim.x - me.x;
+      const dy = aim.y - me.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const k = Math.min(2.5, d * 0.3);
+      lx = (dx / d) * k;
+      ly = (dy / d) * k;
+    }
+    const fx = (me ? me.x + lx : this.room.width / 2) * TILE;
+    const fy = (me ? me.y + ly : this.room.height / 2) * TILE;
+    // marges : le bandeau du haut et la minimap ne cachent jamais durablement un bord de la salle
+    const padT = 58;
+    const padR = this.minimapOn ? 40 : 8;
+    const tx = RW + 16 <= v.w ? (v.w - RW) / 2 : Math.min(8, Math.max(v.w - RW - padR, v.w / 2 - fx * v.scale));
+    const ty = RH + padT + 8 <= v.h ? Math.max(padT, (v.h - RH) / 2) : Math.min(padT, Math.max(v.h - RH - 8, v.h / 2 - fy * v.scale));
     if (!this.cam) this.cam = { x: tx, y: ty };
     const k = Math.min(1, dt * 9);
     this.cam.x += (tx - this.cam.x) * k;
@@ -775,6 +900,7 @@ export class Game {
 
   frame(now) {
     this.raf = requestAnimationFrame((t) => this.frame(t));
+    this.pollGamepad();
     if (!this.room) return;
     const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
@@ -834,6 +960,23 @@ export class Game {
     }
     ctx.fillStyle = this.vignette;
     ctx.fillRect(0, 0, v.w, v.h);
+    if (this.lowHp) { // PV bas : bords rouges qui pulsent
+      const a = 0.25 + 0.15 * Math.sin(now / 180);
+      const lg = ctx.createRadialGradient(v.w / 2, v.h / 2, Math.min(v.w, v.h) * 0.3, v.w / 2, v.h / 2, Math.max(v.w, v.h) * 0.7);
+      lg.addColorStop(0, 'rgba(255,0,40,0)');
+      lg.addColorStop(1, `rgba(255,0,40,${a})`);
+      ctx.fillStyle = lg;
+      ctx.fillRect(0, 0, v.w, v.h);
+    }
+    // minimap et équipiers estompés quand le héros ou le curseur passe dessous
+    const meS = s.players.find((p) => p.id === this.myId);
+    if (meS) {
+      const px = meS.x * TILE * v.scale + v.ox;
+      const py = meS.y * TILE * v.scale + v.oy;
+      const under = (x, y) => x > v.w - 250 && y < 200;
+      $('#hud-map').classList.toggle('faded', under(px, py) || under(this.mouseCss.x, this.mouseCss.y));
+      $('#hud-party').classList.toggle('faded', px < 230 && py < 70 + 50 * (s.players.length - 1));
+    }
     if (s.door && s.dl > 0) {
       ctx.font = '11px "Press Start 2P", monospace';
       ctx.textAlign = 'center';
@@ -992,6 +1135,19 @@ export class Game {
         ctx.beginPath(); ctx.moveTo(-9, -3); ctx.quadraticCurveTo(0, -11, 9, -3); ctx.fill();
         ctx.fillStyle = glow;
         ctx.fillRect(-2, -2, 4, 4);
+        if (c.l) { // coffre scellé : chaînes et cadenas
+          ctx.strokeStyle = '#9aa3c7';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(-10, -6); ctx.lineTo(10, 6); ctx.moveTo(10, -6); ctx.lineTo(-10, 6); ctx.stroke();
+          ctx.fillStyle = '#ffd54f';
+          ctx.fillRect(-3, 0, 6, 5);
+        }
+        if (c.k === 'mystere') {
+          ctx.font = '10px "Press Start 2P", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#ff8a1f';
+          ctx.fillText('?', 0, -14 - Math.sin(now / 200) * 2);
+        }
         if (c.k === 'systeme') {
           ctx.font = '9px "Press Start 2P", monospace';
           ctx.textAlign = 'center';
@@ -1007,8 +1163,9 @@ export class Game {
   drawDoors(ctx, s, now) {
     const doors = this.room.doors?.length ? this.room.doors : (this.room.door ? [this.room.door] : []);
     const open = s.door;
+    const mColor = this.data.rules.mystery?.color ?? '#c26bff';
     doors.forEach((d, i) => {
-      const g = gateInfo(d.rank);
+      const g = d.mystery ? { color: mColor, rank: '?' } : gateInfo(d.rank);
       const x = d.x * TILE + 4;
       const y = d.y * TILE;
       const hh = d.h * TILE;
@@ -1047,7 +1204,8 @@ export class Game {
       ctx.textAlign = 'right';
       ctx.lineWidth = 3;
       ctx.strokeStyle = '#000';
-      const label = d.boss ? `${d.rank} ☠` : d.rank;
+      const label = d.mystery ? '?' : d.boss ? `${d.rank} ☠` : d.rank;
+      if (d.mystery && open && Math.random() < 0.4) this.vfx.spawn({ x: cx + (Math.random() - 0.5) * 30, y: cy + (Math.random() - 0.5) * hh, vx: 0, vy: -40, life: 700, size: 2, color: Math.random() < 0.5 ? mColor : '#fff2b0', shape: 'plus' });
       ctx.strokeText(label, x - 6, cy + 4);
       ctx.fillStyle = g.color;
       ctx.fillText(label, x - 6, cy + 4);

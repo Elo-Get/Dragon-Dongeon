@@ -1,7 +1,7 @@
 // Profil, inventaire, équipement et marchand (UC-06, UC-07).
 // Écritures avec verrouillage optimiste : un conflit de version annule l'opération (aucune modification).
 import { GameError } from '../game/errors.js';
-import { ensureCharacters, publicProfile, equip, unequip, discard, buy, sell, merchantStock, upgradeSkill, resetSkills, setSkin, fuse, choosePath } from '../game/player.js';
+import { ensureCharacters, publicProfile, equip, unequip, discard, buy, sell, merchantStock, upgradeSkill, resetSkills, setSkin, fuse, choosePath, enchant, upgradeMastery, resetMastery } from '../game/player.js';
 
 export class PlayerService {
   constructor({ repo, registry, data }) {
@@ -69,6 +69,24 @@ export class PlayerService {
 
   choosePath(playerId, { cls, tier, path }) {
     return this.#mutate(playerId, (p) => choosePath(p, cls, tier, path, this.data));
+  }
+
+  upgradeMastery(playerId, { cls, node }) {
+    return this.#mutate(playerId, (p) => upgradeMastery(p, cls, node, this.data));
+  }
+
+  resetMastery(playerId, { cls }) {
+    return this.#mutate(playerId, (p) => resetMastery(p, cls, this.data));
+  }
+
+  /** Enchantement d'un emplacement : coût payé même en cas d'échec (hors partie). */
+  async enchant(playerId, { cls, slot }) {
+    await this.#assertNotInGame(playerId);
+    const p = await this.#load(playerId);
+    const { player, success, plan } = enchant(p, cls, slot, this.data);
+    const ok = await this.repo.replacePlayer(player, p.version);
+    if (!ok) throw new GameError('VERSION_CONFLICT', 'Conflit de version : enchantement annulé, réessayez', 409);
+    return { success, from: plan.from, to: success ? plan.to : plan.from, chance: plan.chance, profile: publicProfile(player, this.data) };
   }
 
   setSkin(playerId, { cls, skin }) {

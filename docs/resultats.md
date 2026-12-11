@@ -4,7 +4,7 @@ Mesures réalisées le 11/12/2026 sur une machine virtuelle à 2 cœurs. Bots et
 
 ## Tests automatisés (ENF-13)
 
-`npm test` : **88 tests, 88 réussis**. Ils couvrent la progression, le combat, le butin, la forge, la génération du donjon et des portails, les classes et leurs évolutions, les biomes, élites, coffres et la rareté des boss, le vote des portails, les collisions, le marchand (y compris en partie), l'anti-triche, la gestion des salles, la sauvegarde et le rejeu.
+`npm test` : **96 tests, 96 réussis**. Ils couvrent la progression (dont paliers, salles selon la taille du groupe, enchantement, maîtrise, objets uniques et bandes de niveau), le combat, le butin, la forge, la génération du donjon et des portails, les classes et leurs évolutions, les biomes, élites, coffres et la rareté des boss, le vote des portails, les donjons mystère (gobelin du trésor, arène, sanctuaire), les collisions, le marchand (y compris en partie), l'anti-triche, la gestion des salles, la sauvegarde et le rejeu.
 
 | Fichier | Tests | Couvre |
 |---|---|---|
@@ -19,13 +19,13 @@ Mesures réalisées le 11/12/2026 sur une machine virtuelle à 2 cœurs. Bots et
 
 ## Simulation serveur (ENF-02) : `npm run bench:tick`
 
-20 parties complètes de 4 bots (29 119 ticks mesurés, 20 victoires), avec les grandes salles, les meutes, les élites et les boss à attaques multiples :
+20 parties complètes de 4 bots (99 179 ticks mesurés, 14 victoires : à 4 joueurs le donjon compte désormais 6 salles renforcées avant le boss), avec les grandes salles (jusqu'à 42 × 28), les meutes, les élites et les boss à attaques multiples :
 
 | moyenne | p50 | p95 | p99 | max |
 |---|---|---|---|---|
-| 0,042 ms | 0,043 ms | 0,067 ms | 0,139 ms | 2,9 ms (pic isolé, ramasse-miettes) |
+| 0,062 ms | 0,059 ms | 0,097 ms | 0,133 ms | 5,6 ms (pic isolé, ramasse-miettes) |
 
-Objectif < 5 ms : **atteint**. À 20 Hz, le budget de 50 ms par tick laisse en théorie plus de 1 000 salles de 4 joueurs par cœur.
+Objectif < 5 ms : **atteint**. À 20 Hz, le budget de 50 ms par tick laisse en théorie environ 800 salles de 4 joueurs par cœur. Le maximum isolé (5,6 ms) est un passage du ramasse-miettes : il reste loin du budget de 50 ms d'un tick.
 
 ## Accès clé/valeur (ENF-16) : `node scripts/bench-redis.js`
 

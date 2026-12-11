@@ -254,6 +254,8 @@ function renderCharacter() {
       it ? h('button', { class: 'link', onclick: () => doAction('POST', '/api/inventory/unequip', { cls, type }) }, 'Retirer') : null));
   }
   renderPaths(cls, ch);
+  renderEnchant(cls, ch);
+  renderMastery(cls, ch);
   renderSkins(cls, ch);
   renderSkillTree(cls, ch);
   renderInventory($('#inventory'), (idx) => { selectedSlot = idx; renderCharacter(); });
@@ -265,7 +267,7 @@ function renderCharacter() {
     det.append(h('div', { class: `r-${it.rarity} with-img` }, itemImg(it, 48), h('b', {}, it.name), ` — ${state.data.items.rarities[it.rarity].name}${it.class ? ` · ${state.data.classes[it.class].name}` : ''}`),
       h('div', { class: 'hint' }, itemLabel(it)),
       h('div', { class: 'row' },
-        ['weapon', 'armor', 'relic'].includes(it.type) ? h('button', { class: 'primary', disabled: it.type !== 'relic' && it.class !== cls, onclick: () => doAction('POST', '/api/inventory/equip', { cls, slotIndex: selectedSlot }) }, `Équiper (${state.data.classes[cls].name})`) : null,
+        ['weapon', 'armor', 'relic'].includes(it.type) ? h('button', { class: 'primary', disabled: (it.type !== 'relic' && it.class !== cls) || (it.minLevel ?? 1) > ch.level, title: (it.minLevel ?? 1) > ch.level ? `Niveau ${it.minLevel} requis` : '', onclick: () => doAction('POST', '/api/inventory/equip', { cls, slotIndex: selectedSlot }) }, `Équiper (${state.data.classes[cls].name})`) : null,
         h('button', { onclick: () => doAction('POST', '/api/merchant/sell', { slotIndex: selectedSlot, qty: 1 }) }, `Vendre (${sellValue(it)} or)`),
         h('button', { class: 'link', onclick: () => doAction('POST', '/api/inventory/discard', { slotIndex: selectedSlot, qty: slot.qty }) }, 'Jeter')));
   } else {
@@ -292,6 +294,74 @@ function renderPaths(cls, ch) {
       }, h('b', {}, o.name), h('span', {}, o.desc), h('em', {}, modsList(o.mods).join(' · ')),
       chosen === o.id ? h('small', { class: 'gold' }, 'Voie choisie') : chosen ? h('small', {}, `Changer (${state.data.rules.mods?.respecCost ?? 300} or)`) : unlocked ? h('small', { class: 'gold' }, 'Choisir (gratuit)') : null)))));
   });
+}
+
+/** Enchantement des 3 emplacements : chance, coût, bonus des paliers +5 / +10 / +15. */
+function renderEnchant(cls, ch) {
+  const root = $('#char-enchant');
+  if (!root) return;
+  root.innerHTML = '';
+  const E = state.data.rules.enchant;
+  if (!E) return;
+  const inv = (id) => state.me.inventory.filter((s) => s.itemId === id).reduce((a, s) => a + s.qty, 0);
+  for (const slot of ['weapon', 'armor', 'relic']) {
+    const lvl = ch.enchant?.[slot] ?? 0;
+    const fails = ch.enchantFails?.[slot] ?? 0;
+    const next = lvl + 1;
+    const per = modsList(Object.fromEntries(Object.entries(E.perLevel[slot]).map(([k, v]) => [k, v * Math.max(1, lvl)])));
+    const miles = Object.entries(E.milestones[slot]).map(([at, m]) => h('span', { class: `mod ${lvl >= Number(at) ? 'path' : 'off'}` }, `+${at} : ${modsList(m).join(', ')}`));
+    let body;
+    if (lvl >= E.max) body = h('p', { class: 'gold' }, 'Enchantement maximal !');
+    else {
+      const c = E.cost;
+      const cost = { gold: Math.round(c.goldBase * next ** c.goldExponent), 'eclat-braise': Math.ceil(next * c.braisePerLevel) };
+      if (next >= c.stoneFrom) cost['pierre-eveil'] = next - c.stoneFrom + 1;
+      if (next >= c.uniqueShardFrom) cost['eclat-unique'] = next - c.uniqueShardFrom + 1;
+      const chance = Math.min(1, (E.chance[next - 1] ?? 0) + (E.pityPerFail ?? 0) * fails);
+      const ok = state.me.gold >= cost.gold && Object.entries(cost).every(([id, q]) => id === 'gold' || inv(id) >= q);
+      body = h('div', {},
+        h('div', { class: 'hint' }, `Vers +${next} : ${Math.round(chance * 100)} % de réussite${fails ? ` (dont +${Math.round(E.pityPerFail * fails * 100)} % après ${fails} échec${fails > 1 ? 's' : ''})` : ''}`),
+        h('div', { class: 'cost' }, Object.entries(cost).map(([id, q]) => (id === 'gold'
+          ? h('span', { class: state.me.gold >= q ? '' : 'down' }, `${q} or`)
+          : h('span', { class: inv(id) >= q ? '' : 'down' }, itemImg(id, 16), `${q} × ${item(id).name}`)))),
+        h('button', {
+          class: 'primary', disabled: !ok,
+          onclick: async () => {
+            try {
+              const r = await api('POST', '/api/character/enchant', { cls, slot });
+              toast(r.success ? `Réussite : ${SLOT_NAME[slot]} +${r.to} !` : `Échec : l'enchantement reste à +${r.from} (chance augmentée)`, r.success ? 'ok' : 'err');
+              await refreshMe();
+            } catch (err) { toast(err.message, 'err'); }
+          },
+        }, `Enchanter (+${next})`));
+    }
+    root.append(h('div', { class: 'ench' },
+      h('div', { class: 'row' }, h('b', {}, SLOT_NAME[slot]), h('span', { class: 'ench-lvl' }, `+${lvl}`)),
+      h('div', { class: 'hint' }, lvl ? per.join(' · ') : modsList(E.perLevel[slot]).map((m) => `${m} par niveau`).join(' · ')),
+      h('div', { class: 'mods' }, miles), body));
+  }
+}
+
+/** Maîtrise : points gagnés au-delà du niveau 20, répartis dans des nœuds de bonus. */
+function renderMastery(cls, ch) {
+  const root = $('#char-mastery');
+  if (!root) return;
+  root.innerHTML = '';
+  const M = state.data.rules.mastery;
+  if (!M) return;
+  const pts = ch.masteryPoints ?? 0;
+  root.append(h('p', { class: 'hint full' }, ch.level <= M.fromLevel
+    ? `Débloquée au niveau ${M.fromLevel + 1} (votre personnage est niveau ${ch.level}). Jusqu'au niveau ${state.data.rules.progression.maxLevel} : ${state.data.rules.progression.maxLevel - M.fromLevel} points à répartir.`
+    : `${pts} point${pts > 1 ? 's' : ''} disponible${pts > 1 ? 's' : ''}.`,
+  Object.keys(ch.mastery ?? {}).length ? h('button', { class: 'link', onclick: () => { if (window.confirm(`Réinitialiser la maîtrise pour ${M.resetCost} or ?`)) doAction('POST', '/api/character/mastery/reset', { cls }); } }, ` Réinitialiser (${M.resetCost} or)`) : null));
+  for (const n of M.nodes) {
+    const r = ch.mastery?.[n.id] ?? 0;
+    root.append(h('button', {
+      class: `mnode ${r ? 'on' : ''}`, disabled: pts <= 0 || r >= n.max,
+      title: `${n.name} : ${modsList(n.mods).join(', ')} par rang`,
+      onclick: () => doAction('POST', '/api/character/mastery', { cls, node: n.id }),
+    }, h('b', {}, n.name), h('span', {}, modsList(Object.fromEntries(Object.entries(n.mods).map(([k, v]) => [k, v * Math.max(1, r)]))).join(', ')), h('small', {}, `${r} / ${n.max}`)));
+  }
 }
 
 function renderSkins(cls, ch) {
@@ -646,9 +716,33 @@ function renderLobby(switchScreen = true) {
   if (me) $('#lobby-class').value = me.cls;
   $('#btn-ready').textContent = me?.ready ? 'Annuler « prêt »' : 'Je suis prêt';
   const leader = party.leaderId === state.me.id;
+  renderTier(leader);
   renderDifficulty(leader);
   $('#btn-launch').hidden = !leader;
   $('#btn-launch').disabled = !party.members.every((m) => m.ready);
+}
+
+/** Palier du donjon (progression longue) et nombre de salles selon la taille du groupe. */
+function renderTier(leader) {
+  const root = $('#lobby-tier');
+  if (!root) return;
+  root.innerHTML = '';
+  const T = state.data.rules.tiers;
+  const max = state.me.maxTier ?? 1;
+  const cur = party.tier ?? 1;
+  const n = party.members.length;
+  const rooms = state.data.rules.dungeon.roomsByParty?.[n] ?? state.data.rules.dungeon.rooms;
+  const rec = (t) => Math.min(state.data.rules.progression.maxLevel, Math.round(T.recommendedLevel.base + T.recommendedLevel.perTier * (t - 1)));
+  const pct = (v) => `+${Math.round(v * 100)} %`;
+  const sel = h('select', { disabled: !leader, onchange: async (e) => { try { await emit('party:tier', { tier: Number(e.target.value) }); } catch (err) { toast(err.message, 'err'); } } },
+    Array.from({ length: Math.max(max, cur) }, (_, i) => h('option', { value: i + 1, selected: i + 1 === cur }, `Palier ${i + 1} (niveau conseillé ${rec(i + 1)})`)));
+  root.append(
+    h('div', { class: 'row' }, h('label', {}, 'Palier ', sel),
+      h('span', { class: 'tier-badge' }, `${n} chasseur${n > 1 ? 's' : ''} : ${rooms} salles + boss`)),
+    h('p', { class: 'hint' },
+      `Palier ${cur} : PV des monstres ${pct(T.hpPerTier * (cur - 1))}, dégâts ${pct(T.attackPerTier * (cur - 1))}, XP et or ${pct(T.rewardPerTier * (cur - 1))}, butin ${pct(T.lootPerTier * (cur - 1))}. `,
+      `Votre palier maximal : ${max} (battez le boss d'un palier pour débloquer le suivant ; le groupe est limité par son membre le moins avancé). `,
+      n > 1 ? 'En groupe : donjon plus long, plus d\'élites, boss plus rares et meilleur butin.' : 'En solo : donjon court, idéal pour farmer.'));
 }
 
 function renderDifficulty(leader) {
@@ -725,9 +819,11 @@ function renderResults(r) {
   const diff = state.data.rules.gates.difficulties[r.difficulty]?.name ?? '';
   const sub = $('#results-sub');
   sub.innerHTML = '';
-  sub.append(`Durée ${Math.floor(r.durationSeconds / 60)} min ${r.durationSeconds % 60} s · salles terminées : ${r.roomsCleared}/4 · difficulté ${diff} · chemin `,
+  const rooms = state.data.rules.dungeon.roomsByParty?.[r.partySize ?? r.players.length] ?? state.data.rules.dungeon.rooms;
+  sub.append(`Palier ${r.tier ?? 1} · durée ${Math.floor(r.durationSeconds / 60)} min ${r.durationSeconds % 60} s · salles terminées : ${r.roomsCleared}/${rooms} · difficulté ${diff} · chemin `,
     ...(r.path ?? []).map((rk) => h('span', { class: 'rank-badge', style: `--rc:${gateInfo(rk).color}` }, rk)),
-    ' · gains des salles terminées conservés.');
+    ' · gains des salles terminées conservés.',
+    r.success ? h('b', { class: 'gold' }, ` Palier ${(r.tier ?? 1) + 1} débloqué !`) : '');
   const tb = $('#results-table tbody');
   tb.innerHTML = '';
   for (const p of r.players) {
