@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dragon&amp;Dongeon — maintenance</title>
+  <style>
+    :root { --bg:#0d0b14; --panel:#17131f; --line:#3a2f4d; --text:#e9e2d0; --muted:#9a8fae; --fire:#ff7a2f; --gold:#ffd34d; --ok:#5fd38a; --err:#ff5a5a; }
+    * { box-sizing: border-box; }
+    html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+      font-family: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; }
+    body { display:flex; align-items:center; justify-content:center; padding:24px;
+      background-image: radial-gradient(circle at 50% 120%, #3b1a0f 0%, transparent 60%); }
+    .card { width:min(620px, 100%); background:var(--panel); border:3px solid var(--line);
+      box-shadow: 0 0 0 3px #000, 8px 8px 0 #000; padding:28px 26px; image-rendering:pixelated; }
+    h1 { margin:0 0 4px; font-size:28px; letter-spacing:1px; text-transform:uppercase; }
+    h1 span { color:var(--fire); }
+    .sub { color:var(--muted); margin:0 0 22px; font-size:14px; }
+    .label { display:flex; justify-content:space-between; gap:12px; font-size:15px; margin-bottom:8px; }
+    .label b { color:var(--gold); font-weight:normal; }
+    .bar { position:relative; height:30px; border:3px solid #000; background:#0a0810; box-shadow: inset 0 0 0 2px var(--line); }
+    .fill { position:absolute; inset:2px auto 2px 2px; width:0; max-width:calc(100% - 4px);
+      background: repeating-linear-gradient(90deg, var(--fire) 0 14px, #ff9a4f 14px 18px);
+      transition: width .6s linear; }
+    .bar.indet .fill { width:30% !important; animation: slide 1.4s ease-in-out infinite; }
+    .bar.error .fill { background: var(--err); }
+    @keyframes slide { 0% { left:2px; } 50% { left:calc(70% - 2px); } 100% { left:2px; } }
+    ol { list-style:none; padding:0; margin:22px 0 0; font-size:14px; }
+    li { padding:5px 0; color:var(--muted); display:flex; gap:10px; }
+    li::before { content:"·"; width:16px; text-align:center; }
+    li.done { color:var(--ok); } li.done::before { content:"✔"; }
+    li.cur { color:var(--text); } li.cur::before { content:"▶"; color:var(--fire); animation: blink 1s steps(2) infinite; }
+    li.fail { color:var(--err); } li.fail::before { content:"✖"; }
+    @keyframes blink { 50% { opacity:.2; } }
+    .meta { margin-top:20px; font-size:12px; color:var(--muted); line-height:1.6; word-break:break-word; }
+    .meta code { color:var(--gold); }
+    .msg { margin-top:14px; font-size:13px; min-height:1em; }
+    .msg.err { color:var(--err); }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>Dragon<span>&amp;</span>Dongeon</h1>
+    <p class="sub" id="sub">Le donjon est en maintenance, la page se rechargera toute seule.</p>
+    <div class="label"><span id="step-label">Connexion au serveur…</span><b id="pct"></b></div>
+    <div class="bar indet" id="bar"><div class="fill" id="fill"></div></div>
+    <ol id="steps"></ol>
+    <p class="msg" id="msg"></p>
+    <div class="meta" id="meta"></div>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const TITLES = { update: 'Mise à jour en cours', boot: 'Démarrage du serveur', rollback: 'Retour à la version précédente' };
+    let lastStatus = null, lastFetchAt = 0, healthyChecks = 0;
+
+    function render() {
+      const s = lastStatus;
+      const bar = $('bar'), fill = $('fill');
+      if (!s || !s.active) {
+        bar.className = 'bar indet';
+        $('step-label').textContent = 'Le serveur redémarre…';
+        $('pct').textContent = '';
+        $('steps').innerHTML = '';
+        return;
+      }
+      $('sub').textContent = (TITLES[s.kind] || 'Maintenance') + ' — la page se rechargera toute seule.';
+      // progression : bornes de l'étape courante + interpolation sur la durée estimée
+      const elapsed = Math.max(0, (Date.now() - lastFetchAt) / 1000 + (s.now - s.step_started_at));
+      const frac = s.step_eta > 0 ? Math.min(0.95, elapsed / s.step_eta) : 0;
+      const pct = Math.min(100, s.percent_start + (s.percent_end - s.percent_start) * frac);
+      bar.className = 'bar' + (s.error ? ' error' : '');
+      fill.style.width = pct.toFixed(1) + '%';
+      $('pct').textContent = Math.floor(pct) + ' %';
+      $('step-label').textContent = s.label || '';
+      $('steps').innerHTML = (s.steps || []).map((label, i) => {
+        const n = i + 1;
+        const cls = n < s.step ? 'done' : n === s.step ? (s.error ? 'fail' : 'cur') : '';
+        return `<li class="${cls}">${label.replace(/[<&]/g, (c) => ({ '<': '&lt;', '&': '&amp;' })[c])}</li>`;
+      }).join('');
+      $('msg').textContent = s.error || '';
+      $('msg').className = 'msg' + (s.error ? ' err' : '');
+      const meta = [];
+      if (s.target_commit) meta.push(`Version : <code>${String(s.target_commit).slice(0, 7)}</code>`);
+      if (s.target_subject) meta.push(String(s.target_subject).replace(/[<&]/g, (c) => ({ '<': '&lt;', '&': '&amp;' })[c]));
+      if (s.started_at) meta.push('Commencée à ' + new Date(s.started_at * 1000).toLocaleTimeString('fr-FR'));
+      $('meta').innerHTML = meta.join('<br>');
+    }
+
+    async function poll() {
+      try {
+        const r = await fetch('/__maintenance/status.json?t=' + Date.now(), { cache: 'no-store' });
+        lastStatus = await r.json();
+        lastFetchAt = Date.now();
+      } catch { lastStatus = null; }
+      if (!lastStatus || !lastStatus.active) {
+        // maintenance terminée : on attend que le jeu réponde deux fois de suite puis on recharge
+        try {
+          const h = await fetch('/health?t=' + Date.now(), { cache: 'no-store' });
+          healthyChecks = h.ok ? healthyChecks + 1 : 0;
+        } catch { healthyChecks = 0; }
+        if (healthyChecks >= 2) { location.reload(); return; }
+      } else healthyChecks = 0;
+      render();
+    }
+    poll();
+    setInterval(poll, 1500);
+    setInterval(render, 250);
+  </script>
+</body>
+</html>

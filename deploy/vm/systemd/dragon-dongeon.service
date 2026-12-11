@@ -1,0 +1,21 @@
+# Démarre Dragon&Dongeon (MongoDB, Redis, 2 instances, nginx, tunnel ngrok) au boot de la VM,
+# sans attendre qu'une session soit ouverte. Installé par deploy/vm/install.sh.
+[Unit]
+Description=Dragon&Dongeon - jeu et tunnel ngrok
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=@USER@
+SupplementaryGroups=docker
+WorkingDirectory=@APP_DIR@
+ExecStart=@APP_DIR@/deploy/vm/boot.sh
+ExecStop=/usr/bin/docker compose --profile public stop
+TimeoutStartSec=3600
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target
