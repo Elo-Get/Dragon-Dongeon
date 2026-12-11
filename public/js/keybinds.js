@@ -12,6 +12,7 @@ export const ACTIONS = [
   { id: 'spell2', label: 'Sort 2', group: 'Combat', def: ['Digit2', 'KeyE'] },
   { id: 'spell3', label: 'Sort 3', group: 'Combat', def: ['Digit3', 'KeyR'] },
   { id: 'spell4', label: 'Sort 4 (ultime)', group: 'Combat', def: ['Digit4', 'KeyF'] },
+  { id: 'weaponSkill', label: 'Compétence d\'arme (arme d\'une autre classe)', group: 'Combat', def: ['KeyT', 'Digit7'] },
   { id: 'levelUp', label: 'Améliorer (maintenir + touche du sort)', group: 'Combat', def: ['ControlLeft', 'ControlRight'] },
   { id: 'potion', label: 'Potion de soin', group: 'Objets', def: ['Digit5', 'KeyC'] },
   { id: 'elixir', label: 'Élixir de force', group: 'Objets', def: ['Digit6', 'KeyV'] },

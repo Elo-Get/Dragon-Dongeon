@@ -5,34 +5,46 @@ import { GameError } from './errors.js';
 import { addItem, removeFromSlot, consumeItem, sellValue, countItem } from './loot.js';
 import { levelForXp } from './stats.js';
 import { normalizeRanks, upgradeRanks, emptyRanks, pointsAvailable, skinAllowed, defaultSkin, characterRanks, evolutionTitle } from './skills.js';
-import { effectiveStats, normalizePaths, choosePath as choosePathRule, pendingPathChoices, EQUIP_TYPES } from './mods.js';
+import { effectiveStats, normalizePaths, choosePath as choosePathRule, pendingPathChoices, EQUIP_TYPES, affinity } from './mods.js';
 import {
   normalizeEnchant, normalizeMastery, masteryPoints, masterySpent, upgradeMastery as upgradeMasteryRule,
-  enchantCost, enchantChance, unlockedTier, ENCHANT_SLOTS,
+  enchantCost, enchantChance, unlockedTier, ENCHANT_SLOTS, backpackCapacity, backpackCost,
 } from './progression.js';
+import { normalizeDon, donView, rerollDon as rerollDonRule, donRank } from './dons.js';
+import { createRng } from './rng.js';
 
-export const CLASSES = ['guerrier', 'mage', 'archer', 'assassin', 'necromancien'];
+export const CLASSES = ['guerrier', 'mage', 'archer', 'assassin', 'necromancien', 'elementaliste', 'gardien'];
 
-function newCharacter(cls, data) {
+function newCharacter(cls, data, seedStr) {
   return {
     xp: 0, level: 1, equipment: { ...data.rules.starter.equipment[cls] },
     skillRanks: { ...emptyRanks(), q: 1 }, skin: defaultSkin(data.classes[cls]), paths: [null, null],
     enchant: normalizeEnchant(), enchantFails: normalizeEnchant(), mastery: {},
+    don: normalizeDon(data.rules, null, seedStr),
   };
 }
 
-/** Compte créé avant l'ajout d'une classe : le personnage manquant est créé au niveau 1. */
+/**
+ * Compte créé avant l'ajout d'une classe ou des dons : le personnage manquant est créé au niveau 1,
+ * et chaque personnage sans don en reçoit un (tirage déterministe : compte + classe).
+ */
 export function ensureCharacters(p, data) {
-  if (!p || Object.keys(data.classes).every((c) => p.characters?.[c])) return p;
+  if (!p) return p;
+  const classes = Object.keys(data.classes);
+  if (classes.every((c) => p.characters?.[c]?.don || !data.rules.dons)) return p;
   const out = { ...p, characters: { ...p.characters } };
-  for (const cls of Object.keys(data.classes)) out.characters[cls] ??= newCharacter(cls, data);
+  for (const cls of classes) {
+    const seed = `${p._id}:${cls}`;
+    out.characters[cls] ??= newCharacter(cls, data, seed);
+    if (!out.characters[cls].don) out.characters[cls] = { ...out.characters[cls], don: normalizeDon(data.rules, null, seed) };
+  }
   return out;
 }
 
 export function newPlayerDoc({ id, pseudo, passwordHash, role = 'player', now = new Date() }, data) {
   const s = data.rules.starter;
   const characters = {};
-  for (const cls of Object.keys(data.classes)) characters[cls] = newCharacter(cls, data);
+  for (const cls of Object.keys(data.classes)) characters[cls] = newCharacter(cls, data, `${id}:${cls}`);
   return {
     _id: id,
     pseudo,
@@ -68,7 +80,7 @@ export function publicProfile(p0, data) {
     const paths = normalizePaths(data.classes[cls], c.paths);
     characters[cls] = {
       ...c,
-      equipment: { weapon: null, armor: null, relic: null, ...c.equipment },
+      equipment: { ...Object.fromEntries(EQUIP_TYPES.map((t) => [t, null])), ...c.equipment },
       skillRanks,
       paths,
       pathChoices: pendingPathChoices(data.classes[cls], paths, c.level, data.rules),
@@ -80,6 +92,7 @@ export function publicProfile(p0, data) {
       enchantFails: normalizeEnchant(c.enchantFails),
       mastery: normalizeMastery(data.rules, c.mastery),
       masteryPoints: masteryPoints(data.rules, c.level) - masterySpent(normalizeMastery(data.rules, c.mastery)),
+      don: donView(data.rules, normalizeDon(data.rules, c.don, `${p._id}:${cls}`)),
     };
   }
   return {
@@ -94,12 +107,21 @@ export function publicProfile(p0, data) {
     gamesPlayed: p.gamesPlayed,
     maxTier: unlockedTier(p, data.rules),
     uniquesFound: p.uniquesFound ?? [],
+    backpack: backpackInfo(p, data),
   };
+}
+
+/** Sac de donjon : niveau, capacité de base, coût du niveau suivant. */
+export function backpackInfo(p, data) {
+  const B = data.rules.backpack;
+  if (!B) return null;
+  const level = Math.min(B.maxLevel, p.backpackLevel ?? 0);
+  return { level, maxLevel: B.maxLevel, capacity: backpackCapacity(data.rules, level), next: level < B.maxLevel ? backpackCost(data.rules, level + 1) : null };
 }
 
 /** Maîtrise et enchantement d'un personnage, au format attendu par effectiveStats. */
 export function progOf(ch, data) {
-  return { mastery: normalizeMastery(data.rules, ch?.mastery), enchant: normalizeEnchant(ch?.enchant) };
+  return { mastery: normalizeMastery(data.rules, ch?.mastery), enchant: normalizeEnchant(ch?.enchant), don: ch?.don ?? null };
 }
 
 /** Le compte possède-t-il déjà cet objet (inventaire ou équipé sur un personnage) ? */
@@ -120,7 +142,7 @@ export function equip(p, cls, slotIndex, data) {
   if (!slot) throw new GameError('BAD_SLOT', 'Emplacement vide');
   const item = data.itemsById.get(slot.itemId);
   if (!EQUIP_TYPES.includes(item.type)) throw new GameError('NOT_EQUIPABLE', 'Cet objet ne s\'équipe pas');
-  if (item.type !== 'relic' && item.class !== cls) throw new GameError('WRONG_CLASS', `Objet non équipable par la classe ${data.classes[cls].name}`);
+  // tout objet s'équipe sur toute classe : hors de son domaine, il est simplement moins efficace (affinité)
   assertLevel(item, p.characters[cls].level);
   const next = clone(p);
   const { inventory } = removeFromSlot(next.inventory, slotIndex, 1);
@@ -184,7 +206,7 @@ function equipById(p, cls, itemId, data) {
   const idx = p.inventory.findIndex((s) => s.itemId === itemId);
   if (idx === -1) return p; // objet converti en or (inventaire plein) : rien à équiper
   const item = data.itemsById.get(itemId);
-  if (!item || !EQUIP_TYPES.includes(item.type) || (item.type !== 'relic' && item.class !== cls)) return p;
+  if (!item || !EQUIP_TYPES.includes(item.type)) return p;
   if ((item.minLevel ?? 1) > p.characters[cls].level) return p;
   return equip(p, cls, idx, data);
 }
@@ -274,7 +296,8 @@ export function fusionPlan(p, slots, data) {
     return data.itemsById.get(s.itemId);
   });
   const [a] = items;
-  if (items.some((it) => it.type !== 'weapon' && it.type !== 'armor')) throw new GameError('BAD_FUSION', 'Seuls les armes et armures se fusionnent');
+  const fusable = data.rules.crafting.types ?? ['weapon', 'armor'];
+  if (items.some((it) => !fusable.includes(it.type))) throw new GameError('BAD_FUSION', 'Seuls les équipements (armes, casques, plastrons, jambières, armes secondaires) se fusionnent');
   if (items.some((it) => it.unique)) throw new GameError('BAD_FUSION', 'Les objets uniques ne se fusionnent pas');
   if (items.some((it) => it.class !== a.class || it.type !== a.type || it.rarity !== a.rarity || (it.minLevel ?? 1) !== (a.minLevel ?? 1))) {
     throw new GameError('BAD_FUSION', 'Les objets doivent être de même classe, même type et même rareté');
@@ -362,6 +385,12 @@ export function applyRewards(p, rewards, data) {
     const have = countItem(next.inventory, itemId);
     if (have > 0) next.inventory = consumeItem(next.inventory, itemId, Math.min(qty, have));
   }
+  // objets abandonnés en cours d'expédition (sac de donjon plein)
+  for (const itemId of rewards.discard ?? []) {
+    if (countItem(next.inventory, itemId) > 0) next.inventory = consumeItem(next.inventory, itemId, 1);
+  }
+  // résonance du don (salles, étages, boss, mystères terminés)
+  if (rewards.resonance && ch.don) ch.don = { ...ch.don, res: (ch.don.res ?? 0) + rewards.resonance };
   let convertedGold = 0;
   for (let itemId of [...(rewards.loot ?? []), ...(rewards.materials ?? [])]) {
     const it = data.itemsById.get(itemId);
@@ -392,3 +421,88 @@ function finishRewards(next, rewards, convertedGold, levelBefore) {
   next.appliedSaves = [...(next.appliedSaves ?? []), rewards.saveId].slice(-30);
   return { player: next, convertedGold, levelBefore, levelAfter: ch.level };
 }
+
+// ---------- Don : nouveau tirage (Pierre du destin) ----------
+
+export function rerollDon(p, cls, data, rng = createRng((Math.random() * 0xffffffff) >>> 0)) {
+  assertClass(cls, data);
+  const stone = data.rules.dons.rerollItem;
+  if (countItem(p.inventory, stone) < 1) throw new GameError('NOT_ENOUGH', `Il faut une ${data.itemsById.get(stone).name}`, 409);
+  const next = clone(p);
+  next.inventory = consumeItem(next.inventory, stone, 1);
+  const ch = next.characters[cls];
+  ch.don = rerollDonRule(data.rules, normalizeDon(data.rules, ch.don, `${p._id}:${cls}`), rng);
+  return { player: next, don: ch.don };
+}
+
+// ---------- Sac de donjon : amélioration ----------
+
+export function upgradeBackpack(p, data) {
+  const B = data.rules.backpack;
+  const level = p.backpackLevel ?? 0;
+  if (level >= B.maxLevel) throw new GameError('BACKPACK_MAX', 'Sac déjà au niveau maximal', 409);
+  const cost = backpackCost(data.rules, level + 1);
+  const missing = [];
+  if (p.gold < cost.gold) missing.push(`${cost.gold} or`);
+  for (const [id, q] of Object.entries(cost)) if (id !== 'gold' && countItem(p.inventory, id) < q) missing.push(`${q} × ${data.itemsById.get(id).name}`);
+  if (missing.length) throw new GameError('NOT_ENOUGH', `Il manque : ${missing.join(', ')}`, 409);
+  const next = clone(p);
+  next.gold -= cost.gold;
+  for (const [id, q] of Object.entries(cost)) if (id !== 'gold') next.inventory = consumeItem(next.inventory, id, q);
+  next.backpackLevel = level + 1;
+  return next;
+}
+
+// ---------- Échange entre joueurs ----------
+
+/** Objet échangeable : tout sauf les objets uniques (liés au compte). */
+export function tradable(item) {
+  return !!item && !item.unique;
+}
+
+/** Normalise et vérifie une offre { items: [{ itemId, qty }], gold } face à l'inventaire de son auteur. */
+export function checkOffer(p, offer, data) {
+  const items = [];
+  const totals = new Map();
+  for (const e of offer?.items ?? []) {
+    const it = data.itemsById.get(e.itemId);
+    if (!it) throw new GameError('UNKNOWN_ITEM', 'Objet inconnu');
+    if (!tradable(it)) throw new GameError('NOT_TRADABLE', `${it.name} est lié au compte (objet unique)`, 409);
+    const qty = Math.max(1, Math.floor(e.qty ?? 1));
+    totals.set(it.id, (totals.get(it.id) ?? 0) + qty);
+  }
+  for (const [itemId, qty] of totals) {
+    if (countItem(p.inventory, itemId) < qty) throw new GameError('NOT_ENOUGH', `${p.pseudo} ne possède pas assez de ${data.itemsById.get(itemId).name}`, 409);
+    items.push({ itemId, qty });
+  }
+  const gold = Math.max(0, Math.floor(offer?.gold ?? 0));
+  if (gold > p.gold) throw new GameError('NOT_ENOUGH_GOLD', `${p.pseudo} n'a pas ${gold} or`, 409);
+  return { items, gold };
+}
+
+/**
+ * Échange atomique (fonction pure) : chacun cède son offre et reçoit celle de l'autre.
+ * Refusé si un inventaire déborderait (aucune conversion en or lors d'un échange).
+ */
+export function trade(a, b, offerA, offerB, data) {
+  const oa = checkOffer(a, offerA, data);
+  const ob = checkOffer(b, offerB, data);
+  if (!oa.items.length && !ob.items.length && !oa.gold && !ob.gold) throw new GameError('EMPTY_TRADE', 'Échange vide', 400);
+  const move = (from, to, give, get) => {
+    const n = clone(from);
+    for (const { itemId, qty } of give.items) n.inventory = consumeItem(n.inventory, itemId, qty);
+    n.gold = n.gold - give.gold + get.gold;
+    for (const { itemId, qty } of get.items) {
+      try {
+        n.inventory = addItem(n.inventory, itemId, qty, data, { convertOverflow: false }).inventory;
+      } catch (err) {
+        if (err.code === 'INVENTORY_FULL') throw new GameError('INVENTORY_FULL', `Inventaire de ${from.pseudo} plein : échange impossible`, 409);
+        throw err;
+      }
+    }
+    return n;
+  };
+  return { a: move(a, b, oa, ob), b: move(b, a, ob, oa), offerA: oa, offerB: ob };
+}
+
+export { affinity, donRank };

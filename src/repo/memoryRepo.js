@@ -60,6 +60,18 @@ export class MemoryRepo {
     return true;
   }
 
+  /** Écriture groupée tout-ou-rien (échange entre joueurs). */
+  async replacePlayers(entries, log = null) {
+    this.#check();
+    for (const { doc, expectedVersion } of entries) {
+      const cur = this.players.get(doc._id);
+      if (!cur || cur.version !== expectedVersion) return false;
+    }
+    for (const { doc, expectedVersion } of entries) this.players.set(doc._id, { ...clone(doc), version: expectedVersion + 1 });
+    if (log) this.merchantLogs.push({ ...log, at: new Date() });
+    return true;
+  }
+
   async searchPlayers(query, limit = 20) {
     this.#check();
     const q = query.toLowerCase();

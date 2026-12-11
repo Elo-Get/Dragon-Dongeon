@@ -4,7 +4,7 @@ Mesures réalisées le 11/12/2026 sur une machine virtuelle à 2 cœurs. Bots et
 
 ## Tests automatisés (ENF-13)
 
-`npm test` : **96 tests, 96 réussis**. Ils couvrent la progression (dont paliers, salles selon la taille du groupe, enchantement, maîtrise, objets uniques et bandes de niveau), le combat, le butin, la forge, la génération du donjon et des portails, les classes et leurs évolutions, les biomes, élites, coffres et la rareté des boss, le vote des portails, les donjons mystère (gobelin du trésor, arène, sanctuaire), les collisions, le marchand (y compris en partie), l'anti-triche, la gestion des salles, la sauvegarde et le rejeu.
+`npm test` : **106 tests, 106 réussis** (mesure du 12/12/2026, branche `feature/grande-aventure`). En plus des domaines ci-dessous, `grande-aventure.test.js` (10 tests) couvre les 6 emplacements, l'affinité, la compétence d'arme, les dons, le sac de donjon, les formes de salle, les étages, l'échange, la provocation et l'IA des monstres.
 
 | Fichier | Tests | Couvre |
 |---|---|---|
@@ -24,6 +24,24 @@ Mesures réalisées le 11/12/2026 sur une machine virtuelle à 2 cœurs. Bots et
 | moyenne | p50 | p95 | p99 | max |
 |---|---|---|---|---|
 | 0,062 ms | 0,059 ms | 0,097 ms | 0,133 ms | 5,6 ms (pic isolé, ramasse-miettes) |
+
+Mesure du 12/12/2026 (`feature/grande-aventure` : 9 salles à 4 joueurs, étages, formes, IA des monstres) : 20 parties, 103 189 ticks, 10 victoires.
+
+| moyenne | p50 | p95 | p99 | max |
+|---|---|---|---|---|
+| 0,071 ms | 0,070 ms | 0,107 ms | 0,155 ms | 8,2 ms (pic isolé) |
+
+La génération d'une salle (forme, décor, étage) prend environ 2,5 ms. Elle n'a lieu qu'au changement de salle ou d'étage, pas à chaque tick.
+
+### Équilibrage et durée de jeu (`feature/grande-aventure`)
+
+Bots seuls, niveau 10, difficulté Normale, 12 parties par classe : guerrier 7, mage 8, archer 8, assassin 7, nécromancien 8, élémentaliste 7, gardien 10. À 4 joueurs de niveau 10 : 7 victoires sur 10.
+
+Durée estimée pour atteindre un niveau, d'après l'XP gagnée par les bots, en supposant un joueur 2,5 fois plus lent :
+
+| Niveau | 21 | 41 | 61 | 81 | 100 |
+|---|---|---|---|---|---|
+| Temps de jeu | ≈ 2 h | ≈ 8 h | ≈ 16 h | ≈ 65 h | ≈ 270 h |
 
 Objectif < 5 ms : **atteint**. À 20 Hz, le budget de 50 ms par tick laisse en théorie environ 800 salles de 4 joueurs par cœur. Le maximum isolé (5,6 ms) est un passage du ramasse-miettes : il reste loin du budget de 50 ms d'un tick.
 

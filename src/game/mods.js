@@ -4,11 +4,36 @@ import { GameError } from './errors.js';
 import { evolutionTier } from './skills.js';
 import { playerStats } from './stats.js';
 import { masteryMods, enchantMods } from './progression.js';
+import { donMods } from './dons.js';
 
 export const MOD_KEYS = ['atk', 'hp', 'def', 'speed', 'cdr', 'crit', 'critDmg', 'lifesteal', 'regen', 'thorns', 'onKillHeal', 'burn',
-  'execute', 'atkSpeed', 'dodge', 'bossDmg', 'gold', 'xp', 'summon', 'summonDmg', 'shieldOnRoom', 'uniqueDrop'];
+  'execute', 'atkSpeed', 'dodge', 'bossDmg', 'gold', 'xp', 'summon', 'summonDmg', 'shieldOnRoom', 'uniqueDrop',
+  'lone', 'pack', 'lowHpAtk', 'lowHpDef', 'momentum', 'firstStrike', 'potionPower', 'noPotion', 'allyRegen', 'lootQuality',
+  'flight', 'echo', 'eliteDmg', 'backpack'];
 
-export const EQUIP_TYPES = ['weapon', 'armor', 'relic'];
+/** Emplacements : arme principale, arme secondaire, casque, plastron, jambières, relique. */
+export const EQUIP_TYPES = ['weapon', 'offhand', 'helmet', 'armor', 'legs', 'relic'];
+/** Emplacements liés à une classe (affinité) : tout sauf la relique. */
+export const GEAR_TYPES = ['weapon', 'offhand', 'helmet', 'armor', 'legs'];
+
+/**
+ * Affinité d'un objet avec une classe : 1 dans son domaine, moins hors domaine (mêmes familles : martiale,
+ * arcanique, agile = un peu moins ; autre famille = nettement moins). Tout objet s'équipe, mais un objet
+ * hors domaine donne moins de statistiques… et apporte le « domaine » de sa classe (rules.affinity.domains).
+ */
+export function affinity(rules, itemClass, cls) {
+  const A = rules.affinity;
+  if (!A || !itemClass || itemClass === cls) return 1;
+  const fam = (c) => Object.entries(A.families).find(([, l]) => l.includes(c))?.[0];
+  return fam(itemClass) && fam(itemClass) === fam(cls) ? A.family : A.other;
+}
+
+/** Bonus d'un objet pondérés par l'affinité (les bonus entiers, comme les ombres, sont arrondis à l'inférieur). */
+export function scaledMods(rules, mods, k) {
+  if (!mods || k === 1) return mods ?? {};
+  const flat = new Set(rules.mods?.flat ?? []);
+  return Object.fromEntries(Object.entries(mods).map(([key, v]) => [key, flat.has(key) ? Math.floor(v * k) : Math.round(v * k * 1000) / 1000]));
+}
 
 export function addMods(target, mods) {
   for (const [k, v] of Object.entries(mods ?? {})) target[k] = Math.round(((target[k] ?? 0) + v) * 1000) / 1000;
@@ -65,7 +90,11 @@ export function characterMods(data, cls, level, equipment = {}, paths = []) {
   activePaths(classDef, paths, level, data.rules).forEach((id, i) => { if (id) addMods(mods, pathDef(classDef, i, id).mods); });
   for (const type of EQUIP_TYPES) {
     const it = equipment[type] ? data.itemsById.get(equipment[type]) : null;
-    if (it?.mods) addMods(mods, it.mods);
+    if (!it) continue;
+    const k = affinity(data.rules, it.class, cls);
+    if (it.mods) addMods(mods, scaledMods(data.rules, it.mods, k));
+    // objet d'une autre classe : son domaine (magie, ombre, protection…) s'ajoute
+    if (k < 1) addMods(mods, data.rules.affinity?.domains?.[it.class]?.mods);
   }
   return mods;
 }
@@ -81,12 +110,13 @@ export function effectiveStats(data, cls, level, equipment = {}, paths = [], ext
   for (const m of extra) addMods(raw, m);
   if (prog.mastery) addMods(raw, masteryMods(data.rules, prog.mastery));
   if (prog.enchant) addMods(raw, enchantMods(data.rules, prog.enchant));
+  if (prog.don) addMods(raw, donMods(data.rules, prog.don));
   const mods = capMods(raw, data.rules);
   return {
     maxHp: Math.round(base.maxHp * (1 + (mods.hp ?? 0))),
     attack: Math.round(base.attack * (1 + (mods.atk ?? 0)) * 10) / 10,
     defense: Math.round(base.defense * (1 + (mods.def ?? 0)) * 10) / 10,
-    speed: Math.round((data.classes[cls].speed ?? data.rules.player.speed) * (1 + (mods.speed ?? 0)) * 100) / 100,
+    speed: Math.round((data.classes[cls].speed ?? data.rules.player.speed) * (1 + (mods.speed ?? 0) + (mods.flight ?? 0)) * 100) / 100,
     mods,
   };
 }

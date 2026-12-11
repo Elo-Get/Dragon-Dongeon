@@ -24,11 +24,19 @@ export const SKINS = {
   ossuaire: { cls: 'necromancien', robe: true, body: '#3b3346', dark: '#201a28', trim: '#d8d2c8', cloth: '#3b3346', skin: '#d8d2c8', head: 'skullhood', weapon: 'tome', orb: '#b388ff' },
   liche: { cls: 'necromancien', robe: true, body: '#1f3340', dark: '#0f1a21', trim: '#7cc4ff', cloth: '#1f3340', skin: '#cfe6f0', head: 'skullhood', weapon: 'scythe', orb: '#7cc4ff' },
   monarque: { cls: 'necromancien', robe: true, body: '#160c2c', dark: '#07030f', trim: '#7c4dff', cloth: '#160c2c', skin: '#bfb3d9', head: 'crown', weapon: 'tome', orb: '#7c4dff', cape: '#07030f' },
+  // ---------- élémentaliste
+  tempetiste: { cls: 'elementaliste', robe: true, body: '#2f5fb8', dark: '#1a3570', trim: '#9fe8ff', cloth: '#2f5fb8', skin: '#f1c7a0', head: 'wizard', hair: '#cfe6ff', weapon: 'staff', orb: '#9fe8ff' },
+  givremancien: { cls: 'elementaliste', robe: true, body: '#cfe6f0', dark: '#6b8fa8', trim: '#3ea6ff', cloth: '#cfe6f0', skin: '#e3ecf5', head: 'hood', weapon: 'staff', orb: '#bfe9ff', cape: '#8fb6cf' },
+  foudroyant: { cls: 'elementaliste', robe: true, body: '#2a1a4a', dark: '#150c27', trim: '#ffe14d', cloth: '#2a1a4a', skin: '#e8c4a0', head: 'firehood', weapon: 'staff', orb: '#ffe14d' },
+  // ---------- gardien (tank)
+  rempart: { cls: 'gardien', body: '#6b7385', dark: '#3a3f4c', trim: '#cfd6dd', cloth: '#2f4b8a', skin: '#f1c7a0', head: 'greathelm', weapon: 'sword', blade: '#cfd6dd', shield: '#2f4b8a', cape: '#1f3360' },
+  paladin: { cls: 'gardien', body: '#ece6d4', dark: '#a89f86', trim: '#ffd54f', cloth: '#f2efe6', skin: '#f1c7a0', head: 'knight', weapon: 'flamesword', blade: '#fff2b0', shield: '#d9a334', cape: '#f2efe6' },
+  titan: { cls: 'gardien', body: '#4a2a1a', dark: '#24140c', trim: '#ff8a3d', cloth: '#5a1a10', skin: '#d6a27c', head: 'horns', hair: '#5a1a10', weapon: 'axe', blade: '#ffb08a', shield: '#5a1a10', fur: '#3a2418' },
   // ---------- ombres invoquées par le nécromancien
   'shadow-soldier': { cls: 'shadow', body: '#1a1030', dark: '#0d0820', trim: '#b388ff', cloth: '#1a1030', skin: '#0d0820', head: 'mask', weapon: 'sword', blade: '#b388ff' },
   'shadow-knight': { cls: 'shadow', body: '#140b28', dark: '#08041a', trim: '#7c4dff', cloth: '#2a1257', skin: '#08041a', head: 'greathelm', weapon: 'flamesword', blade: '#c7a6ff', shield: '#2a1257', cape: '#08041a' },
 };
-export const DEFAULT_SKIN = { guerrier: 'chevalier', mage: 'erudit', archer: 'rodeur', assassin: 'lame-grise', necromancien: 'ossuaire' };
+export const DEFAULT_SKIN = { guerrier: 'chevalier', mage: 'erudit', archer: 'rodeur', assassin: 'lame-grise', necromancien: 'ossuaire', elementaliste: 'tempetiste', gardien: 'rempart' };
 
 // ------------------------------------------------------------------ outils
 function ell(ctx, x, y, rx, ry, fill) {
@@ -131,7 +139,7 @@ export function drawHero(ctx, o) {
     ctx.fillRect(-6.5, 1, 13, 2); // ceinture
     ctx.fillStyle = C(S.trim);
     ctx.fillRect(-1, 1, 2, 2);
-    if (S.cls === 'guerrier' && S.head !== 'horns') {
+    if ((S.cls === 'guerrier' || S.cls === 'gardien') && S.head !== 'horns') {
       ctx.fillStyle = C(S.cloth); // tabard
       ctx.fillRect(-3, -6, 6, 9);
       if (S.head === 'greathelm') { ctx.fillStyle = C(S.trim); ctx.fillRect(-0.75, -5, 1.5, 6); ctx.fillRect(-2.5, -3, 5, 1.5); }
@@ -139,7 +147,14 @@ export function drawHero(ctx, o) {
   }
   // bras arrière + bouclier
   rr(ctx, -9, -5, 3.5, 8, 1.5, C(S.dark));
-  if (S.shield) {
+  if (S.shield && S.cls === 'gardien') {
+    // pavois du gardien : grand bouclier qui couvre tout le flanc
+    rr(ctx, -14, -9, 8, 17, 2.5, C(S.shield), flash ? null : '#00000088');
+    ctx.fillStyle = C(S.trim);
+    ctx.fillRect(-14, -9, 8, 1.5);
+    ctx.fillRect(-10.75, -7, 1.5, 14);
+    ctx.fillRect(-13, -1.5, 6, 1.5);
+  } else if (S.shield) {
     rr(ctx, -12, -4, 6, 9, 2.5, C(S.shield), flash ? null : '#00000066');
     ctx.fillStyle = C(S.trim);
     ctx.fillRect(-9.75, -2.5, 1.5, 6);

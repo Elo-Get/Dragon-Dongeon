@@ -1,6 +1,6 @@
 // Rendu Canvas 2D (vue de dessus, cases de 32 px), interpolation des états et envoi des intentions.
 // Le client n'est qu'un terminal : il envoie direction, visée, attaque, sort, amélioration, équipement ; le serveur décide.
-import { $, h, CLASS_COLOR, item, itemLabel, toast, SLOTS, skillValue, canUpgrade, pointsAvailable, skillDetails, itemImg, resolveSkill, TIER_NAME, gateInfo, SLOT_NAME, modsList, modText } from './api.js';
+import { $, h, CLASS_COLOR, item, itemLabel, toast, SLOTS, skillValue, canUpgrade, pointsAvailable, skillDetails, itemImg, resolveSkill, TIER_NAME, gateInfo, SLOT_NAME, modsList, modText, EQUIP_TYPES, affinityTag, donView, donCard } from './api.js';
 import { loadBinds, actionMap, shortLabel, renderKeybindEditor, gameChatEnabled, setGameChat } from './keybinds.js';
 import { drawHero, drawBoss, drawShadowAlly, DEFAULT_SKIN } from './sprites.js';
 import { drawMonster, drawBossSprite, ELITE_COLOR, shade } from './bestiary.js';
@@ -11,7 +11,7 @@ const RES = 2; // résolution interne doublée : sprites et effets plus nets
 const INTERP_DELAY = 100; // ms de retard d'affichage pour interpoler entre deux états (20 Hz)
 const ATTACK_FX = new Set(['slash', 'cast', 'claw', 'dash']);
 // rayon « normal » de chaque famille de monstre : sert à agrandir les grandes espèces
-const FAMILY_BASE = { hound: 0.4, skeleton: 0.38, priest: 0.38, imp: 0.32, slime: 0.36, mushroom: 0.36, bat: 0.28, golem: 0.7, spider: 0.36, wraith: 0.38, brute: 0.48, knight: 0.42, eye: 0.45, mimic: 0.45, goblin: 0.34, treant: 0.62, serpent: 0.36, demon: 0.45 };
+const FAMILY_BASE = { hound: 0.4, skeleton: 0.38, priest: 0.38, imp: 0.32, slime: 0.36, mushroom: 0.36, bat: 0.28, golem: 0.7, spider: 0.36, wraith: 0.38, brute: 0.48, knight: 0.42, eye: 0.45, mimic: 0.45, goblin: 0.34, treant: 0.62, serpent: 0.36, demon: 0.45, scarab: 0.45, harpy: 0.38, crab: 0.5, elemental: 0.45, cultist: 0.38 };
 const CHEST_COLOR = { mystere: ['#5a1a8a', '#2a0a4a', '#ff8a1f'], bois: ['#8a5a2b', '#5b3a1c', '#d9a334'], argent: ['#9aa3b5', '#5b6375', '#e6ecff'], or: ['#d9a334', '#8a5a10', '#fff2b0'], systeme: ['#1f3f6b', '#0b1a33', '#7cc4ff'], eclat: ['#5a0f24', '#2a0512', '#ff2e63'] };
 const FX_COLORS = { ice: ['#e6fbff', '#9fe7ff', '#5cc8ff'], void: ['#ff7aa2', '#b26bff', '#3d1a78'], holy: ['#fff2b0', '#ffd54f', '#c89bff'], fire: ['#ffd27a', '#ff8a3d', '#ff5a1f'] };
 const lerpHex = (a, b, k) => {
@@ -98,7 +98,7 @@ export class Game {
     this.skillKey = null; // HUD reconstruit avec les nouvelles étiquettes
     const b = this.binds;
     const lbl = (a) => shortLabel(b, a) || '—';
-    $('#game-help').textContent = `${['up', 'left', 'down', 'right'].map(lbl).join('')} : se déplacer · ${lbl('attack')} : attaquer · ${['spell1', 'spell2', 'spell3', 'spell4'].map(lbl).join(' ')} : sorts · ${lbl('levelUp')} + sort : améliorer · ${lbl('potion')} / ${lbl('elixir')} : potion / élixir · ${lbl('inventory')} : équipement · ${lbl('minimap')} : minimap · Tab : scores · Échap : menu · 🎮 manette compatible`;
+    $('#game-help').textContent = `${['up', 'left', 'down', 'right'].map(lbl).join('')} : se déplacer · ${lbl('attack')} : attaquer · ${['spell1', 'spell2', 'spell3', 'spell4'].map(lbl).join(' ')} : sorts · ${lbl('weaponSkill')} : compétence d'arme · ${lbl('levelUp')} + sort : améliorer · ${lbl('potion')} / ${lbl('elixir')} : potion / élixir · ${lbl('inventory')} : équipement · ${lbl('minimap')} : minimap · Tab : scores · Échap : menu · 🎮 manette compatible`;
   }
 
   isHeld(action) {
@@ -114,7 +114,10 @@ export class Game {
   /** Une action de jeu (touche ou bouton de manette). */
   act(a) {
     const n = { spell1: 1, spell2: 2, spell3: 3, spell4: 4 }[a];
-    if (n) {
+    if (a === 'weaponSkill') {
+      if (this.loadout?.wskill) this.pending.skill = 5;
+      else toast('Aucune compétence d\'arme : équipez une arme (principale ou secondaire) d\'une autre classe');
+    } else if (n) {
       if (this.isHeld('levelUp') || this.pad.levelUp) this.pending.upgrade = SLOTS[n - 1];
       else {
         this.pending.skill = n;
@@ -210,7 +213,7 @@ export class Game {
       else if (cd <= 0) { this.pending.skill = this.buffer.n; this.buffer = null; }
     }
     const key = JSON.stringify(base);
-    const hasAction = this.pending.skill || this.pending.use || this.pending.upgrade || this.pending.equip;
+    const hasAction = this.pending.skill || this.pending.use || this.pending.upgrade || this.pending.equip || this.pending.drop;
     const now = performance.now();
     // au plus 20 envois/s (limite serveur : 30), seulement si quelque chose change
     if (!hasAction && key === this.lastSent && now - this.lastSentAt < 250) return;
@@ -250,7 +253,7 @@ export class Game {
       this.pad.aimDir = Math.hypot(rx, ry) > 0.3 ? { x: rx, y: ry } : null;
       this.pad.attack = btn(7) || btn(5) || !!this.pad.aimDir;
       this.pad.levelUp = btn(4);
-      [[0, 'spell1'], [1, 'spell2'], [2, 'spell3'], [3, 'spell4'], [12, 'potion'], [13, 'elixir'], [14, 'inventory'], [15, 'minimap']].forEach(([i, a]) => {
+      [[0, 'spell1'], [1, 'spell2'], [2, 'spell3'], [3, 'spell4'], [10, 'weaponSkill'], [12, 'potion'], [13, 'elixir'], [14, 'inventory'], [15, 'minimap']].forEach(([i, a]) => {
         if (pressed(i) && !(i === 1 && !$('#game-inventory').hidden)) this.act(a);
       });
       if (btn(8) !== !!this.pad.prev[8]) this.showScore(btn(8));
@@ -322,15 +325,29 @@ export class Game {
       h('button', { class: 'link', onclick: () => this.toggleInventory(false) }, `Fermer (${shortLabel(this.binds, 'inventory')})`)));
     if (!lo) { el.append(h('p', { class: 'hint' }, 'Chargement…')); return; }
     const cur = (type) => (lo.equipment[type] ? item(lo.equipment[type]) : null);
-    el.append(h('div', { class: 'equip three' }, ['weapon', 'armor', 'relic'].map((type) => {
+    const myCls = this.info.players.find((p) => p.playerId === this.myId)?.cls;
+    el.append(h('div', { class: 'equip six' }, EQUIP_TYPES.map((type) => {
       const it = cur(type);
       const pend = lo.pending[type] ? item(lo.pending[type]) : null;
-      return h('div', { class: 'eslot' },
-        h('small', {}, `${SLOT_NAME[type]} portée`),
-        it ? h('div', { class: `r-${it.rarity} with-img` }, itemImg(it, 32), it.name) : h('div', { class: 'hint' }, 'Vide'),
-        it ? h('div', { class: 'hint' }, itemLabel(it)) : null,
-        pend ? h('div', { class: 'pending' }, '⟳ Salle suivante : ', h('span', { class: `r-${pend.rarity}` }, pend.name)) : null);
+      return h('div', { class: 'eslot', title: it ? itemLabel(it) : '' },
+        h('small', {}, SLOT_NAME[type]),
+        it ? h('div', { class: `r-${it.rarity} with-img` }, itemImg(it, 28), it.name) : h('div', { class: 'hint' }, 'Vide'),
+        it ? affinityTag(it, myCls) : null,
+        pend ? h('div', { class: 'pending' }, '⟳ ', h('span', { class: `r-${pend.rarity}` }, pend.name)) : null);
     })));
+    if (lo.wskill) el.append(h('p', { class: 'hint' }, `Compétence d'arme : ${lo.wskill.icon ?? '✦'} ${lo.wskill.name} (rang ${lo.wskill.rank}/5) — touche ${shortLabel(this.binds, 'weaponSkill')}`));
+    // don : passif unique du personnage
+    if (lo.don) el.append(h('h4', {}, 'Don'), donCard(donView(lo.don)));
+    // sac de donjon : butin de l'expédition, capacité limitée
+    const run = lo.runLoot ?? [];
+    const pack = h('div', { class: 'stock pack' });
+    if (!run.length) pack.append(h('p', { class: 'hint' }, 'Vide. Le butin d\'équipement trouvé pendant ce donjon arrive ici.'));
+    run.forEach((id) => {
+      const it = item(id);
+      pack.append(h('div', { class: 'line' }, itemImg(it, 24), h('span', { class: `name r-${it.rarity}` }, it.name, ' ', affinityTag(it, myCls)),
+        h('button', { class: 'danger small', title: 'Abandonner pour faire de la place (perdu définitivement)', onclick: () => { if (window.confirm(`Abandonner ${it.name} ?`)) this.pending.drop = id; } }, 'Abandonner')));
+    });
+    el.append(h('h4', {}, `Sac de donjon ${run.length} / ${lo.packCap ?? '?'}`), pack);
     if (lo.stats) {
       el.append(h('div', { class: 'stats' },
         h('span', {}, 'PV ', h('b', {}, Math.round(lo.stats.maxHp))), h('span', {}, 'Att. ', h('b', {}, Math.round(lo.stats.attack))),
@@ -353,7 +370,7 @@ export class Game {
     }
     if (chips.length) el.append(h('div', { class: 'mods' }, chips));
     el.append(h('p', {}, `Potions de soin : ${meSnap?.it[0] ?? 0} · Élixirs de force : ${meSnap?.it[1] ?? 0}`));
-    // sac : équipements de la classe et reliques (inventaire + butin de la partie)
+    // réserve : tout équipement de l'inventaire (une autre classe : moins efficace, mais bonus de domaine)
     const counts = new Map();
     for (const id of lo.bag) counts.set(id, (counts.get(id) ?? 0) + 1);
     const ids = [...counts.keys()].sort((a, b) => item(b).value - item(a).value);
@@ -370,11 +387,11 @@ export class Game {
       const isPending = lo.pending[it.type] === id;
       list.append(h('div', { class: 'line' },
         itemImg(it, 28),
-        h('span', { class: `name r-${it.rarity}` }, `${it.name}${counts.get(id) > 1 ? ` ×${counts.get(id)}` : ''} `, h('small', {}, itemLabel(it))),
+        h('span', { class: `name r-${it.rarity}` }, `${it.name}${counts.get(id) > 1 ? ` ×${counts.get(id)}` : ''} `, affinityTag(it, myCls), h('small', {}, `${SLOT_NAME[it.type] ?? ''} · ${itemLabel(it)}`)),
         h('span', { class: 'diff' }, diff),
         h('button', { class: isPending ? '' : 'primary', onclick: () => { this.pending.equip = id; } }, isPending ? 'Annuler' : 'Équiper (salle suiv.)')));
     }
-    el.append(h('h4', {}, 'Sac'), list,
+    el.append(h('h4', {}, 'Réserve (inventaire)'), list,
       h('p', { class: 'hint' }, 'L\'équipement choisi est porté dès le début de la salle suivante, puis sauvegardé sur votre personnage. La boutique et la forge sont accessibles depuis le salon, avant la partie.'));
   }
 
@@ -401,11 +418,13 @@ export class Game {
 
   // ---------------------------------------------------------------- réseau
   setRoom(index, room, meta = {}) {
-    if (this.room && this.roomIndex === index) return; // déjà reçue (game:start puis game:room)
+    const floor = room.floor ?? 0;
+    if (this.room && this.roomIndex === index && (this.floorIdx ?? 0) === floor) return; // déjà reçue (game:start puis game:room)
     this.roomIndex = index;
+    this.floorIdx = floor;
     this.room = room;
     if (meta.path) this.path = meta.path;
-    else if (room.rank && this.path.length <= index) this.path.push(room.rank);
+    else if (!floor && room.rank && this.path.length <= index) this.path.push(room.rank);
     if (meta.total) this.total = meta.total;
     if (meta.tier) this.tier = meta.tier;
     this.snaps = [];
@@ -421,6 +440,7 @@ export class Game {
     const hud = $('#hud-room');
     hud.innerHTML = '';
     hud.append(h('span', { class: 'rank-badge', style: `--rc:${g.color}` }, g.rank), room.isBoss ? ` Salle du boss (${index + 1}/${total})` : ` Salle ${index + 1} / ${total}`,
+      room.floors > 1 ? h('b', { class: 'floor-badge' }, ` · Étage ${floor + 1}/${room.floors}`) : '',
       h('small', {}, ` · Palier ${this.tier}${biome ? ` · ${biome.name}` : ''}`));
     const ev = room.event ? this.data.rules.mystery?.events?.[room.event] : null;
     this.renderPath();
@@ -433,6 +453,11 @@ export class Game {
     } else if (ev) {
       this.banner(`[SYSTÈME] Donjon mystère : ${ev.name}`, ev.desc, true, 3600);
       this.vfx.shake = 300;
+    } else if (floor > 0) {
+      this.banner(`[SYSTÈME] Étage ${floor + 1} / ${room.floors}`, floor === room.floors - 1 ? 'Dernier étage : les portails vous attendent au fond' : 'Les profondeurs sont plus dangereuses… et plus riches', true, 2600);
+      this.vfx.shake = 200;
+    } else if (room.floors > 1) {
+      this.banner(`[SYSTÈME] ${g.name} · salle à ${room.floors} étages`, 'Un escalier s\'ouvrira vers les profondeurs (meilleur butin)', true, 3000);
     } else if (index > 0) this.banner(`[SYSTÈME] ${g.name} · ${biome?.name ?? ''}`, 'Éliminez tous les ennemis · les coffres se ramassent en marchant dessus', true);
   }
 
@@ -462,6 +487,7 @@ export class Game {
     if (s.boss) where.set('boss', s.boss);
     for (const f of s.fx) {
       const px = { ...f, x: (f.x ?? 0) * TILE, y: (f.y ?? 0) * TILE, from: f.from ? [f.from[0] * TILE, f.from[1] * TILE] : undefined };
+      if (f.pts) px.pts = f.pts.map(([x, y]) => [x * TILE, y * TILE]);
       const tdef = this.data.enemies.types?.[f.c] ?? this.data.enemies.types?.[f.type];
       if (FX_COLORS[f.c]) px.cols = FX_COLORS[f.c];
       else if (tdef?.palette) px.cols = [tdef.palette[2], tdef.palette[0], shade(tdef.palette[2], 0.5)];
@@ -528,10 +554,16 @@ export class Game {
       if (e.state === 'wave') this.banner(`[SYSTÈME] Vague ${e.wave} / ${e.waves}`, 'De nouveaux ennemis surgissent !', true, 1800);
       else if (e.state === 'escaped') this.banner('Le gobelin s\'est enfui…', 'Son trésor disparaît avec lui', false, 2600);
       else if (e.state === 'won') this.banner(`[SYSTÈME] ${ev?.name ?? 'Événement'} : réussite !`, 'Un coffre mystère est apparu (chance d\'objet unique)', true, 3000);
+    } else if (e.type === 'packFull') {
+      const it = item(e.itemId);
+      toast(`Sac de donjon plein : ${it?.name ?? 'objet'} laissé sur place (abandonnez un objet ou agrandissez le sac)`, 'err');
+    } else if (e.type === 'lootDropped') {
+      toast(`${item(e.itemId)?.name ?? 'Objet'} abandonné`);
     } else if (e.type === 'roomCleared') {
       const mine = e.rewards[this.myId];
       const nDoors = this.room?.doors?.length ?? 1;
       if (e.bonus) toast('Mimique vaincue !', 'ok');
+      else if (e.stairs) this.banner('[SYSTÈME] Étage terminé', `L'escalier s'ouvre : restez dessus pour descendre (étage ${(e.floor ?? 0) + 2} / ${e.floors})${mine ? ` · +${mine.xp} XP · +${mine.gold} or` : ''}`, true);
       else if (!e.isBoss) this.banner('[SYSTÈME] Salle terminée', `${nDoors} portails ouverts : restez 1 s devant celui de votre choix (vote du groupe)${mine ? ` · +${mine.xp} XP · +${mine.gold} or` : ''}`, true);
       if (mine) {
         for (const id of mine.loot) {
@@ -542,7 +574,7 @@ export class Game {
         for (const id of mine.materials ?? []) mats[id] = (mats[id] ?? 0) + 1;
         for (const [id, q] of Object.entries(mats)) toast(`Matériau : ${item(id).name} × ${q}`, 'ok');
         const cls = this.info.players.find((p) => p.playerId === this.myId)?.cls;
-        if (!e.isBoss && mine.loot.some((id) => item(id).class === cls || item(id).type === 'relic')) toast(`Nouvel équipement : ${shortLabel(this.binds, 'inventory')} pour l'équiper dès la salle suivante`);
+        if (!e.isBoss && mine.loot.some((id) => ['weapon', 'offhand', 'helmet', 'armor', 'legs', 'relic'].includes(item(id).type))) toast(`Nouvel équipement : ${shortLabel(this.binds, 'inventory')} pour l'équiper dès la salle suivante`);
       }
     } else if (e.type === 'bossPhase2') {
       this.banner(`${bossName()} entre en rage !`, 'Phase 2 : nouvelles attaques', false);
@@ -658,7 +690,8 @@ export class Game {
     const cls = this.data.classes[me.c];
     const skills = cls.skills.map((sk) => resolveSkill(sk, me.lv));
     const root = $('#hud-skills');
-    const key = `${me.c}:${me.ev ?? 0}`;
+    const ws = this.loadout?.wskill ?? null;
+    const key = `${me.c}:${me.ev ?? 0}:${ws?.id ?? '-'}:${ws?.rank ?? 0}`;
     if (this.skillKey !== key) {
       this.skillKey = key;
       root.innerHTML = '';
@@ -672,12 +705,32 @@ export class Game {
           h('div', { class: 'cd', hidden: true }),
           up));
       });
+      // compétence d'arme : arme d'une autre classe portée (domaine emprunté)
+      const wsDef = ws ? this.data.rules.affinity?.weaponSkills?.[ws.domain] : null;
+      this.wsEl = ws ? h('div', { class: 'skill weapon', title: `${ws.name} — compétence d'arme (${this.data.classes[ws.domain]?.name ?? ws.domain}), rang ${ws.rank}/5\n${wsDef?.desc ?? ''}` },
+        h('span', { class: 'key' }, shortLabel(this.binds, 'weaponSkill')),
+        h('span', { class: 'icon' }, ws.icon ?? '✦'),
+        h('span', { class: 'sname' }, ws.name),
+        h('div', { class: 'pips' }, Array.from({ length: 5 }, (_, j) => h('i', { class: j < ws.rank ? 'on' : '' }))),
+        h('div', { class: 'cd', hidden: true })) : null;
+      if (this.wsEl) root.append(this.wsEl);
       root.append(h('div', { class: 'skill item', title: 'Potion de soin' }, h('span', { class: 'key' }, shortLabel(this.binds, 'potion')), h('span', { class: 'icon' }, '🧪'), h('span', { class: 'n' }), h('div', { class: 'cd', hidden: true })));
       root.append(h('div', { class: 'skill item', title: 'Élixir de force' }, h('span', { class: 'key' }, shortLabel(this.binds, 'elixir')), h('span', { class: 'icon' }, '⚗️'), h('span', { class: 'n' })));
       root.append(h('div', { class: 'points', hidden: true }));
     }
-    const els = root.children;
+    const els = [...root.children].filter((x) => x !== this.wsEl);
     const ranks = Object.fromEntries(SLOTS.map((s, i) => [s, me.rk?.[i] ?? 0]));
+    if (this.wsEl && ws) {
+      const c = me.cd[5] ?? 0;
+      const cdEl = this.wsEl.querySelector('.cd');
+      cdEl.hidden = !(c > 0);
+      if (c > 0) {
+        const wsDef = this.data.rules.affinity?.weaponSkills?.[ws.domain];
+        const total = wsDef?.cooldown?.[ws.rank - 1] ?? 8;
+        cdEl.textContent = c >= 1 ? Math.ceil(c) : c.toFixed(1);
+        cdEl.style.setProperty('--p', `${Math.min(100, (c / total) * 100)}%`);
+      }
+    }
     skills.forEach((sk, i) => {
       const el = els[i];
       const rank = ranks[sk.slot];
@@ -801,8 +854,33 @@ export class Game {
         }
       }
     }
+    // vides : la forme de la salle (gouffre sombre, bord éclairé)
+    for (const o of this.room.obstacles) {
+      if (!o.v) continue;
+      const px = o.x * TILE;
+      const py = o.y * TILE;
+      g.fillStyle = '#04020a';
+      g.fillRect(px, py, o.w * TILE, o.h * TILE);
+      g.fillStyle = `${bio.spark}10`;
+      for (let i = 0; i < o.w * o.h; i++) if (rnd() < 0.08) g.fillRect(px + rnd() * o.w * TILE, py + rnd() * o.h * TILE, 1, 1);
+    }
+    const isVoid = (x, y) => this.room.obstacles.some((o) => o.v && x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h);
+    // bord du gouffre : une lèvre de pierre côté sol
+    g.fillStyle = shade(bio.floor[0], -0.45);
+    for (let y = 0; y < this.room.height; y++) for (let x = 0; x < this.room.width; x++) {
+      if (isVoid(x, y)) continue;
+      if (isVoid(x, y + 1)) g.fillRect(x * TILE, (y + 1) * TILE - 3, TILE, 6);
+      if (isVoid(x - 1, y)) g.fillRect(x * TILE - 2, y * TILE, 3, TILE);
+      if (isVoid(x + 1, y)) g.fillRect((x + 1) * TILE - 1, y * TILE, 3, TILE);
+    }
+    // décor posé au sol (sans collision)
+    this.liveDecor = [];
+    for (const d of this.room.decor ?? []) this.drawDecor(g, d, bio);
+    // escalier vers l'étage inférieur
+    if (this.room.stairs) this.drawStairs(g, this.room.stairs, bio);
     // blocs avec face supérieure et ombre
     for (const o of this.room.obstacles) {
+      if (o.v) continue;
       const px = o.x * TILE;
       const py = o.y * TILE;
       const w = o.w * TILE;
@@ -831,6 +909,166 @@ export class Game {
     this.floor = c;
     // couleurs de la minimap
     this.mmColors = { floor: shade(bio.floor[1], 0.15), block: shade(bio.block[0], 0.1), wall: this.room.isBoss ? '#ff2e63' : bio.wall };
+  }
+
+  /** Flammes des torches et braseros, lueur des runes et cristaux (animées). */
+  drawLiveDecor(ctx, now) {
+    if (!this.liveDecor?.length) return;
+    const t = now / 1000;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const d of this.liveDecor) {
+      const fl = 0.75 + 0.25 * Math.sin(t * 9 + d.x * 0.13) * Math.sin(t * 5.3 + d.y * 0.07);
+      const gr = ctx.createRadialGradient(d.x, d.y, 1, d.x, d.y, d.r * fl);
+      gr.addColorStop(0, `${d.c}${d.k === 'flame' ? '55' : '33'}`);
+      gr.addColorStop(1, `${d.c}00`);
+      ctx.fillStyle = gr;
+      ctx.beginPath(); ctx.arc(d.x, d.y, d.r * fl, 0, Math.PI * 2); ctx.fill();
+      if (d.k === 'flame') {
+        const h = (d.big ? 9 : 6) * fl;
+        ctx.fillStyle = '#ffd27a';
+        ctx.beginPath(); ctx.moveTo(d.x - 2.5, d.y + 2); ctx.quadraticCurveTo(d.x + Math.sin(t * 12 + d.x) * 2, d.y - h, d.x, d.y - h - 2); ctx.quadraticCurveTo(d.x + 3, d.y - h * 0.4, d.x + 2.5, d.y + 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  /** Escalier ouvert (étage terminé) : halo qui pulse et compte à rebours de la descente. */
+  drawStairsGlow(ctx, s, now) {
+    const st = this.room.stairs;
+    if (!st) return;
+    const open = s.phase === 'stairs';
+    const x = st.x * TILE;
+    const y = st.y * TILE;
+    const pulse = 0.5 + 0.5 * Math.sin(now / 220);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const col = open ? '#3ea6ff' : '#6f4fd8';
+    const R = TILE * (open ? 1.8 + pulse * 0.3 : 1.2);
+    const gr = ctx.createRadialGradient(x, y, 2, x, y, R);
+    gr.addColorStop(0, `${col}${open ? '88' : '22'}`);
+    gr.addColorStop(1, `${col}00`);
+    ctx.fillStyle = gr;
+    ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    if (open) {
+      ctx.font = '10px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#e6f2ff';
+      ctx.fillText(`▼ ÉTAGE ${(this.floorIdx ?? 0) + 2}`, x, y - TILE * 1.3 - pulse * 3);
+      if (s.sl > 0) { ctx.fillStyle = '#9fd0ff'; ctx.fillText(`${Math.ceil(s.sl)} s`, x, y + TILE * 1.6); }
+    }
+  }
+
+  /** Décor statique d'une case : tapis, ossements, éboulis, flaques, mousse, runes, fissures, torches, braseros… */
+  drawDecor(g, d, bio) {
+    const x = d.x * TILE;
+    const y = d.y * TILE;
+    const cx = x + TILE / 2;
+    const cy = y + TILE / 2;
+    const r = (n) => ((d.s * 37 + n * 101) % 97) / 97; // pseudo-aléatoire stable par case
+    switch (d.k) {
+      case 'bones':
+        g.fillStyle = '#d8d0bf';
+        g.fillRect(cx - 7, cy + 2, 12, 2); g.fillRect(cx - 8, cy + 1, 2, 4); g.fillRect(cx + 4, cy + 1, 2, 4);
+        g.beginPath(); g.arc(cx + 4 * r(1), cy - 4, 3.2, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#1a1a1a'; g.fillRect(cx + 4 * r(1) - 2, cy - 5, 1.5, 1.5); g.fillRect(cx + 4 * r(1) + 0.5, cy - 5, 1.5, 1.5);
+        break;
+      case 'rubble':
+        for (let i = 0; i < 5; i++) { g.fillStyle = shade(bio.block[0], -0.1 - r(i) * 0.3); g.fillRect(x + 4 + r(i) * 22, y + 6 + r(i + 5) * 20, 3 + r(i + 2) * 5, 3 + r(i + 3) * 4); }
+        break;
+      case 'puddle': {
+        const gr = g.createRadialGradient(cx, cy, 1, cx, cy, 13);
+        gr.addColorStop(0, `${bio.spark}66`); gr.addColorStop(1, `${bio.spark}00`);
+        g.fillStyle = gr; g.beginPath(); g.ellipse(cx, cy, 13, 7, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#ffffff22'; g.fillRect(cx - 4, cy - 2, 5, 1);
+        break;
+      }
+      case 'moss':
+        g.fillStyle = '#3f7a3a88';
+        for (let i = 0; i < 7; i++) { g.beginPath(); g.arc(x + r(i) * TILE, y + r(i + 9) * TILE, 2 + r(i + 4) * 3, 0, Math.PI * 2); g.fill(); }
+        break;
+      case 'runes':
+        g.strokeStyle = `${bio.spark}aa`; g.lineWidth = 1.5;
+        g.beginPath(); g.arc(cx, cy, 12, 0, Math.PI * 2); g.stroke();
+        for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; g.fillStyle = `${bio.spark}cc`; g.fillRect(cx + Math.cos(a) * 9 - 1, cy + Math.sin(a) * 9 - 1, 2, 2); }
+        this.liveDecor.push({ k: 'glow', x: cx, y: cy, c: bio.spark, r: 14 });
+        break;
+      case 'cracks':
+        g.strokeStyle = '#00000088'; g.lineWidth = 1.2;
+        g.beginPath(); g.moveTo(x + 3, y + 5 + r(1) * 20); g.lineTo(cx, cy); g.lineTo(x + TILE - 3, y + 4 + r(2) * 22); g.moveTo(cx, cy); g.lineTo(cx + (r(3) - 0.5) * 10, y + TILE - 2); g.stroke();
+        break;
+      case 'torch':
+      case 'banner': {
+        const [dx, dy] = d.d ?? [0, -1];
+        const wx = cx + dx * TILE * 0.42;
+        const wy = cy + dy * TILE * 0.42;
+        if (d.k === 'torch') {
+          g.fillStyle = '#5a3a22'; g.fillRect(wx - 1.5, wy - 2, 3, 8);
+          this.liveDecor.push({ k: 'flame', x: wx, y: wy - 4, c: '#ffb02e', r: 34 });
+        } else {
+          const col = this.room.isBoss ? '#ff2e63' : bio.wall;
+          g.fillStyle = '#2a1f3a'; g.fillRect(wx - 6, wy - 9, 12, 2);
+          g.fillStyle = col; g.fillRect(wx - 5, wy - 7, 10, 14);
+          g.beginPath(); g.moveTo(wx - 5, wy + 7); g.lineTo(wx, wy + 11); g.lineTo(wx + 5, wy + 7); g.fill();
+          g.fillStyle = '#ffffffaa'; g.fillRect(wx - 1, wy - 3, 2, 6);
+        }
+        break;
+      }
+      case 'brazier':
+        g.fillStyle = '#2a2230'; g.fillRect(cx - 7, cy - 1, 14, 6); g.fillRect(cx - 5, cy + 5, 2, 5); g.fillRect(cx + 3, cy + 5, 2, 5);
+        g.fillStyle = '#8a5a2b'; g.fillRect(cx - 8, cy - 3, 16, 3);
+        this.liveDecor.push({ k: 'flame', x: cx, y: cy - 5, c: '#ff8a3d', r: 46, big: 1 });
+        break;
+      case 'rug':
+        g.fillStyle = '#5a1a2a'; g.fillRect(x + 3, y + 5, TILE * 3 - 6, TILE * 2 - 10);
+        g.strokeStyle = '#ffb02e'; g.lineWidth = 2; g.strokeRect(x + 6, y + 8, TILE * 3 - 12, TILE * 2 - 16);
+        g.fillStyle = '#ffb02e66'; g.fillRect(x + TILE * 1.5 - 4, y + TILE - 4, 8, 8);
+        break;
+      case 'dais':
+        g.fillStyle = shade(bio.block[0], 0.1); g.fillRect(x + 2, y + 4, TILE * 3 - 4, TILE * 2 - 6);
+        g.fillStyle = shade(bio.block[1], -0.2); g.fillRect(x + 2, y + TILE * 2 - 6, TILE * 3 - 4, 4);
+        g.strokeStyle = `${bio.spark}88`; g.strokeRect(x + 8, y + 9, TILE * 3 - 16, TILE * 2 - 18);
+        break;
+      case 'steps': {
+        // marches taillées dans la paroi (décor : changement de niveau du sol)
+        const [dx, dy] = d.d ?? [0, -1];
+        for (let i = 0; i < 4; i++) {
+          g.fillStyle = shade(bio.block[0], -0.05 - i * 0.12);
+          if (dy) g.fillRect(x + 3, cy + dy * (TILE * 0.5 - 3 - i * 6) - 3, TILE - 6, 5);
+          else g.fillRect(cx + dx * (TILE * 0.5 - 3 - i * 6) - 3, y + 3, 5, TILE - 6);
+        }
+        break;
+      }
+      case 'crystal': {
+        const col = bio.spark;
+        for (const [ox, h] of [[-5, 14], [0, 20], [5, 11]]) {
+          g.fillStyle = col; g.beginPath(); g.moveTo(cx + ox - 3, cy + 8); g.lineTo(cx + ox, cy + 8 - h); g.lineTo(cx + ox + 3, cy + 8); g.fill();
+          g.fillStyle = '#ffffff66'; g.fillRect(cx + ox - 1, cy + 6 - h * 0.6, 1, h * 0.4);
+        }
+        this.liveDecor.push({ k: 'glow', x: cx, y: cy, c: col, r: 22 });
+        break;
+      }
+      default:
+    }
+  }
+
+  /** Escalier vers l'étage inférieur : marches qui s'enfoncent dans l'ombre (2 × 2 cases). */
+  drawStairs(g, st, bio) {
+    const x = (st.x - 1) * TILE;
+    const y = (st.y - 1) * TILE;
+    const S = TILE * 2;
+    g.fillStyle = '#05030c';
+    g.fillRect(x, y, S, S);
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = shade(bio.block[0], 0.2 - i * 0.14);
+      g.fillRect(x + 3 + i * 2, y + 4 + i * 9, S - 6 - i * 4, 7);
+      g.fillStyle = '#00000066';
+      g.fillRect(x + 3 + i * 2, y + 10 + i * 9, S - 6 - i * 4, 1);
+    }
+    g.strokeStyle = shade(bio.block[0], 0.4);
+    g.lineWidth = 2;
+    g.strokeRect(x + 1, y + 1, S - 2, S - 2);
   }
 
   /** Positions interpolées entre les deux états qui encadrent (maintenant − 100 ms). */
@@ -926,8 +1164,10 @@ export class Game {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this.floor, 0, 0, this.room.width * TILE, this.room.height * TILE);
     ctx.imageSmoothingEnabled = true;
+    this.drawLiveDecor(ctx, now);
     if (!s) return;
     this.vfx.drawDecals(ctx);
+    this.drawStairsGlow(ctx, s, now);
     this.drawDoors(ctx, s, now);
     this.drawChests(ctx, s, now);
     for (const t of s.tele) this.drawTelegraph(ctx, t, now);
@@ -1044,7 +1284,7 @@ export class Game {
     g.translate(ox, oy);
     if (!this.blockedGrid || this.blockedFor !== R) {
       this.blockedGrid = new Uint8Array(R.width * R.height);
-      for (const o of R.obstacles) for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) this.blockedGrid[y * R.width + x] = 1;
+      for (const o of R.obstacles) for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) this.blockedGrid[y * R.width + x] = o.v ? 2 : 1;
       this.blockedFor = R;
     }
     const col = this.mmColors ?? { floor: '#2a2450', block: '#5b4a9a', wall: '#6f4fd8' };
@@ -1052,7 +1292,9 @@ export class Game {
       for (let x = 0; x < R.width; x++) {
         const i = y * R.width + x;
         if (!this.explored[i]) continue;
-        g.fillStyle = this.blockedGrid[i] ? col.block : col.floor;
+        const b = this.blockedGrid[i];
+        if (b === 2) continue; // vide : reste noir
+        g.fillStyle = b ? col.block : col.floor;
         g.fillRect(x * cell, y * cell, cell + 0.5, cell + 0.5);
       }
     }
@@ -1066,6 +1308,13 @@ export class Game {
       if (!seen(d.x + 0.5, d.y + 1)) continue;
       g.fillStyle = s.door ? '#e3f2ff' : '#6b6390';
       g.fillRect(d.x * cell - 1, d.y * cell, cell + 1, d.h * cell);
+    }
+    // escalier : connu dès qu'il s'ouvre (étage terminé), sinon une fois aperçu
+    if (R.stairs && (s.phase === 'stairs' || seen(R.stairs.x, R.stairs.y))) {
+      g.fillStyle = s.phase === 'stairs' ? '#3ea6ff' : '#6b6390';
+      g.beginPath();
+      g.moveTo(R.stairs.x * cell - 5, R.stairs.y * cell - 4); g.lineTo(R.stairs.x * cell + 5, R.stairs.y * cell - 4); g.lineTo(R.stairs.x * cell, R.stairs.y * cell + 5);
+      g.closePath(); g.fill();
     }
     for (const ch of s.ch ?? []) {
       if (ch.o || !seen(ch.x, ch.y)) continue;
@@ -1333,6 +1582,17 @@ export class Game {
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(x, y + 9, 15, 6, 0, 0, Math.PI * 2); ctx.stroke();
     }
+    if (p.tn) { // provocation : bouclier doré qui pulse
+      ctx.strokeStyle = `rgba(255,176,46,${0.55 + 0.35 * Math.sin(now / 90)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(x, y + 8, 19, 8, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (p.mo) { // élan : cumul de charges après chaque élimination
+      for (let i = 0; i < p.mo; i++) {
+        ctx.fillStyle = '#ff8a3d';
+        ctx.fillRect(x - p.mo * 3 + i * 6, y + 15, 4, 2);
+      }
+    }
     if (p.dh > 0) { // vote en cours devant un portail
       ctx.strokeStyle = '#e3f2ff';
       ctx.lineWidth = 3;
@@ -1519,6 +1779,18 @@ export class Game {
       ctx.strokeText(label, x, y - 3);
       ctx.fillStyle = ELITE_COLOR[e.el] ?? '#ffd54f';
       ctx.fillText(label, x, y - 3);
+    }
+    // intelligence (rusé / stratège) et provocation subie
+    if (e.q || e.tb) {
+      ctx.font = '12px VT323, monospace';
+      ctx.textAlign = 'left';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#000';
+      const lab = e.tb ? '!' : e.q >= 3 ? '◆◆' : '◆';
+      const xx = x + 13 * Math.min(1.5, big) + 2;
+      ctx.strokeText(lab, xx, y + 3);
+      ctx.fillStyle = e.tb ? '#ffd54f' : e.q >= 3 ? '#ff2e63' : '#b26bff';
+      ctx.fillText(lab, xx, y + 3);
     }
   }
 

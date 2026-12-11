@@ -71,7 +71,7 @@ export async function startServer(overrides = {}) {
 
   const app = createApp({ auth, players, leaderboard, repo, redis, sessions, balance, io, data, logger, config: cfg, saveService, gameManager });
   server.on('request', app);
-  setupSockets({ io, auth, sessions, parties, rateLimiter, repo, gameManager, registry, data, logger, instanceId: cfg.instanceId });
+  setupSockets({ io, auth, sessions, parties, rateLimiter, repo, gameManager, registry, data, logger, players, instanceId: cfg.instanceId });
 
   await new Promise((resolve) => server.listen(cfg.port, resolve));
   const port = server.address().port;

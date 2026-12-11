@@ -1,7 +1,7 @@
 // Profil, inventaire, équipement et marchand (UC-06, UC-07).
 // Écritures avec verrouillage optimiste : un conflit de version annule l'opération (aucune modification).
 import { GameError } from '../game/errors.js';
-import { ensureCharacters, publicProfile, equip, unequip, discard, buy, sell, merchantStock, upgradeSkill, resetSkills, setSkin, fuse, choosePath, enchant, upgradeMastery, resetMastery } from '../game/player.js';
+import { ensureCharacters, publicProfile, equip, unequip, discard, buy, sell, merchantStock, upgradeSkill, resetSkills, setSkin, fuse, choosePath, enchant, upgradeMastery, resetMastery, rerollDon, upgradeBackpack, trade } from '../game/player.js';
 
 export class PlayerService {
   constructor({ repo, registry, data }) {
@@ -101,6 +101,43 @@ export class PlayerService {
     if (!ok) throw new GameError('VERSION_CONFLICT', 'Conflit de version : fusion annulée, réessayez', 409);
     await this.#afterInventoryChange(playerId);
     return { profile: publicProfile({ ...player, version: p.version + 1 }, this.data), log };
+  }
+
+  /** Relance du don (passif unique) avec une Pierre du destin. */
+  async rerollDon(playerId, { cls }) {
+    await this.#assertNotInGame(playerId);
+    const p = await this.#load(playerId);
+    const { player, don } = rerollDon(p, cls, this.data);
+    const ok = await this.repo.replacePlayer(player, p.version);
+    if (!ok) throw new GameError('VERSION_CONFLICT', 'Conflit de version : relance annulée, réessayez', 409);
+    return { don, profile: publicProfile({ ...player, version: p.version + 1 }, this.data) };
+  }
+
+  upgradeBackpack(playerId) {
+    return this.#mutate(playerId, (p) => upgradeBackpack(p, this.data));
+  }
+
+  /**
+   * Échange entre deux joueurs (hors partie) : vérifié sur les documents à jour, écrit en une transaction.
+   * Retourne les deux profils publics.
+   */
+  async trade(aId, bId, offerA, offerB) {
+    if (aId === bId) throw new GameError('BAD_TRADE', 'Échange avec soi-même impossible', 400);
+    for (const id of [aId, bId]) {
+      if (await this.registry.getPlayerGame(id)) throw new GameError('IN_GAME', 'Échange impossible pendant une partie', 409);
+    }
+    const a = await this.#load(aId);
+    const b = await this.#load(bId);
+    const r = trade(a, b, offerA, offerB, this.data);
+    const ok = await this.repo.replacePlayers(
+      [{ doc: r.a, expectedVersion: a.version }, { doc: r.b, expectedVersion: b.version }],
+      { kind: 'trade', playerId: aId, with: bId, give: r.offerA, get: r.offerB },
+    );
+    if (!ok) throw new GameError('VERSION_CONFLICT', 'Conflit de version : échange annulé, aucune modification', 409);
+    return {
+      a: publicProfile({ ...r.a, version: a.version + 1 }, this.data),
+      b: publicProfile({ ...r.b, version: b.version + 1 }, this.data),
+    };
   }
 
   stock() {

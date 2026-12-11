@@ -444,3 +444,31 @@ body[data-screen="game"] .toast { min-width: 0; max-width: 340px; padding: 4px 1
 #game-inventory .stock .line .name small { display: block; margin-top: 2px; }
 #game-inventory .stock .line .diff { grid-area: diff; }
 #game-inventory .stock .line button { grid-area: btn; justify-self: end; }
+
+/* ---------- mise à jour « grande aventure » : 6 emplacements, affinité, dons, sac, échanges, étages */
+.equip.six { grid-template-columns: repeat(3, 1fr); }
+.equip.six .eslot { padding: 8px; min-width: 0; }
+.equip.six .eslot .with-img { overflow: hidden; text-overflow: ellipsis; }
+#game-inventory .equip.six { grid-template-columns: repeat(2, 1fr); }
+.affinity { display: inline-block; font-size: 13px; padding: 0 5px; border: 1px solid var(--line2); color: var(--muted); margin-left: 4px; white-space: nowrap; }
+.affinity.fam { border-color: var(--blue); color: var(--blue2); }
+.affinity.off { border-color: var(--violet); color: var(--violet2); }
+.don-card { border: 2px solid var(--line2); padding: 10px; background: #0b0824cc; display: flex; flex-direction: column; gap: 6px; box-shadow: 3px 3px 0 #000; }
+.don-card.r-rare { border-color: var(--blue); }
+.don-card.r-legendaire { border-color: #ffb02e; box-shadow: 3px 3px 0 #000, 0 0 14px #ffb02e44; }
+.don-card .don-mods { display: flex; flex-wrap: wrap; gap: 4px; }
+.don-card .don-strat { color: var(--red2); }
+.bar.res { height: 6px; background: #1a1440; border: 1px solid var(--line2); }
+.bar.res div { height: 100%; background: repeating-linear-gradient(90deg, var(--violet) 0 6px, var(--violet2) 6px 8px); }
+.stock.pack { max-height: 28vh; }
+button.small { padding: 3px 8px; font-size: 13px; }
+.skill.weapon { border-color: var(--violet); box-shadow: 3px 3px 0 #000, inset 0 0 10px #a855f755; }
+.skill.weapon .pips i { background: #2a1f52; }
+.skill.weapon .pips i.on { background: var(--violet2); }
+.floor-badge { color: var(--blue2); }
+.trade-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; }
+.trade-side { border: 2px dashed var(--line2); padding: 8px; min-width: 0; }
+.trade-side.ready { border-style: solid; border-color: #33d6a6; box-shadow: 0 0 10px #33d6a644; }
+.trade-side .stock { max-height: 22vh; }
+.inventory.small { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 4px; max-height: 24vh; overflow: auto; margin-top: 6px; }
+.inventory.small .slot { min-height: 42px; padding: 2px; }

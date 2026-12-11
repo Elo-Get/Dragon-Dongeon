@@ -9,7 +9,12 @@ export function xpForLevel(n, rules) {
   const coef = P.xpCoefficient ?? 100;
   const late = P.lateFrom ?? Infinity;
   if (n <= late) return coef * (n - 1) ** 2;
-  return coef * (late - 1) ** 2 + Math.round((P.lateCoefficient ?? 4000) * (n - late) ** (P.lateExponent ?? 1.5));
+  const mid = coef * (late - 1) ** 2 + Math.round((P.lateCoefficient ?? 4000) * (Math.min(n, P.endFrom ?? Infinity) - late) ** (P.lateExponent ?? 1.5));
+  if (!P.endFrom || n <= P.endFrom) return mid;
+  // fin de jeu (au-delà du niveau 60) : un terme linéaire (continuité avec la phase précédente)
+  // et un terme qui croît vite ; les derniers niveaux demandent des heures de donjons chacun
+  const k = n - P.endFrom;
+  return mid + Math.round((P.endLinear ?? 0) * k + (P.endCoefficient ?? 0) * k ** (P.endExponent ?? 1));
 }
 
 export function levelForXp(xp, rules) {
@@ -29,21 +34,31 @@ export function classStatsAtLevel(classDef, level) {
   };
 }
 
-/** Statistiques effectives d'un joueur : classe + arme + armure. */
+/** Statistiques effectives d'un joueur : classe + bonus de tout l'équipement (pondérés par l'affinité). */
 export function playerStats(data, cls, level, equipment = {}) {
   const base = classStatsAtLevel(data.classes[cls], level);
   // changement de classe (niveaux 8 et 15) : bonus de PV et d'attaque de base
   const tier = (data.rules.progression.evolutionLevels ?? []).filter((l) => level >= l).length;
   const bonus0 = data.rules.progression.evolutionStatBonus?.[tier] ?? 0;
   if (bonus0) { base.pv = Math.floor(base.pv * (1 + bonus0)); base.attaque = Math.floor(base.attaque * (1 + bonus0)); }
-  const weapon = equipment.weapon ? data.itemsById.get(equipment.weapon) : null;
-  const armor = equipment.armor ? data.itemsById.get(equipment.armor) : null;
-  const bonus = (it, key) => (it?.bonus?.[key] ?? 0);
-  return {
-    maxHp: base.pv + bonus(armor, 'pv'),
-    attack: base.attaque + bonus(weapon, 'attaque') + bonus(armor, 'attaque'),
-    defense: base.defense + bonus(armor, 'defense'),
-  };
+  const out = { maxHp: base.pv, attack: base.attaque, defense: base.defense };
+  for (const id of Object.values(equipment ?? {})) {
+    const it = id ? data.itemsById.get(id) : null;
+    if (!it?.bonus) continue;
+    const k = itemAffinity(data.rules, it.class, cls);
+    out.maxHp += Math.floor((it.bonus.pv ?? 0) * k);
+    out.attack += Math.floor((it.bonus.attaque ?? 0) * k);
+    out.defense += Math.floor((it.bonus.defense ?? 0) * k);
+  }
+  return out;
+}
+
+/** Affinité objet / classe (dupliquée ici pour éviter une dépendance circulaire avec mods.js). */
+function itemAffinity(rules, itemClass, cls) {
+  const A = rules.affinity;
+  if (!A || !itemClass || itemClass === cls) return 1;
+  const fam = (c) => Object.entries(A.families).find(([, l]) => l.includes(c))?.[0];
+  return fam(itemClass) && fam(itemClass) === fam(cls) ? A.family : A.other;
 }
 
 /**

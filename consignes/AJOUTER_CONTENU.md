@@ -9,7 +9,7 @@ Les identifiants (`id` et clés) sont **définitifs** une fois publiés, car les
 
 ---
 
-## 1. Un objet (arme, armure, relique)
+## 1. Un objet (arme, arme secondaire, casque, plastron, jambières, relique)
 
 Fichier : `data/items.json`, tableau `items`.
 
@@ -21,15 +21,18 @@ Fichier : `data/items.json`, tableau `items`.
   "icon": ["sword", { "blade": "#7cc4ff", "hilt": "#1f2a40" }] }
 ```
 
-- `type` vaut `weapon`, `armor`, `relic` (toutes classes : mettez `"class": null` ou omettez la classe), `consumable` ou `material`.
+- `type` vaut `weapon`, `offhand`, `helmet`, `armor` (plastron), `legs`, `relic` (toutes classes : mettez `"class": null` ou omettez la classe), `consumable` ou `material`. Les 6 emplacements d'équipement sont listés dans `EQUIP_TYPES` (`src/game/mods.js`). La validation côté serveur (`EQUIP_SLOT`, `src/server/validation.js`) et l'affichage (`SLOT_NAME`, `public/js/api.js`) doivent suivre.
+- La `class` d'un objet n'empêche plus de l'équiper. Elle fixe son **affinité** (`rules.affinity`) : 100 % des bonus pour la même classe, 85 % pour la même famille, 60 % sinon, plus le trait du domaine (`rules.affinity.domains[classe]`, au format `{ name, mods }`). Une arme (`weapon` ou `offhand`) d'une autre classe donne en plus une compétence d'arme, tirée par `weaponSkill()` (`src/game/skills.js`) : son rang dépend de la rareté (rang 5 pour un unique).
+- Une relique peut porter un **pouvoir** : `"power": "Envol"` (le nom affiché) et ses effets dans `mods`, avec les clés `flight`, `allyRegen`, `lootQuality`, `backpack` ou `echo`. Si vous ajoutez une clé, déclarez-la dans `MOD_KEYS` et appliquez-la dans `simulation.js`.
 - `rarity` vaut `commun`, `rare`, `epique`, `legendaire` ou `mythique`. Le cas `unique` est traité au §2.
 - `minLevel` place l'objet dans une **bande de niveau** : sans `minLevel` (base), 25 (« de l'Éveil »), 45 (« des Abysses »). Le butin tire dans la bande la plus haute que le joueur peut porter (`loot.pickBand`). La fusion reste dans la même bande.
   - Pour une nouvelle bande, par exemple 60, il suffit d'ajouter des objets avec `"minLevel": 60` : `gameData.buildIndexes` crée la bande automatiquement.
   - Prévoyez au moins un objet par classe × type × rareté, sinon le tirage retombe sur la bande inférieure.
 - `bonus` : stats plates (`attaque`, `defense`, `pv`).
 - `mods` : bonus en pourcentage ou effets passifs. Les clés autorisées sont dans `MOD_KEYS` (`src/game/mods.js`) : `atk`, `hp`, `def`, `speed`, `cdr`, `crit`, `critDmg`, `lifesteal`, `burn`, `execute`, `thorns`, `dodge`, `regen`, `xp`, `gold`, `bossDmg`, `uniqueDrop`… Leurs libellés sont dans `rules.mods.names`.
-- `icon` : `[forme, couleurs]`. Les formes disponibles sont dans `SPEC` (`public/js/itemIcons.js`) : `sword`, `plate`, `staff`, `robe`, `bow`, `vest`, `daggers`, `tome`, `gem`, `shard`, `key`, `heart`, `hourglass`, `crown`, `shield`, `fang`, `amulet`. Sans `icon`, une icône de repli est choisie selon la classe. Pour une nouvelle forme, ajoutez une fonction de dessin dans `itemIcons.js`.
-- Le marchand vend automatiquement les objets communs et rares de la bande de base. Voir `merchant.test.js` si vous changez cette règle.
+- `icon` : `[forme, couleurs]`. Les formes sont dans `SPEC` (`public/js/itemIcons.js`). Les 31 formes récentes (casques, jambières, boucliers, carquois, orbes…) suivent le format `{ m, d, a, g, fx }` : métal, couleur sombre, accent, gemme, et `fx` pour le halo des hautes raretés. Sans `icon`, une icône de repli est choisie d'après `CLASS_SHAPE[classe][type]`, qui couvre les 7 classes × 5 types d'équipement. Pour une nouvelle forme, ajoutez une fonction de dessin dans `itemIcons.js`.
+- Le marchand vend les objets **communs** de la bande de base, pour les types listés dans `rules.economy.merchantTypes`. Voir `merchant.test.js` si vous changez cette règle.
+- Le butin est volontairement rare : `rules.loot.itemChance` (30 % par salle) et `items.rarities[*].chanceSalle`. Un objet d'une autre classe tombe avec la probabilité `rules.loot.offClassChance`.
 
 ## 2. Un objet unique
 
@@ -156,5 +159,31 @@ C'est la tâche la plus lourde. Copiez une classe de `classes.json` (stats `base
 | Difficulté globale par palier | `rules.tiers` (`hpPerTier`, `attackPerTier`) |
 | Groupe vs solo | `rules.dungeon.roomsByParty`, `rules.party` |
 | Durée de la progression | `rules.progression` (courbe d'XP), `rules.tiers.rewardPerTier` |
-| Rareté du butin | `items.rarities[*].chance`, `rules.tiers.lootPerTier`, `rules.party.lootPerPlayer` |
+| Rareté du butin | `items.rarities[*].chanceSalle`, `rules.loot.itemChance`, `rules.tiers.lootPerTier`, `rules.party.lootPerPlayer` |
 | Réglages à chaud (admin) | `data/balance.defaults.json` + onglet admin |
+
+## 12. Un don (passif de stratégie)
+
+Fichier : `data/rules.json`, tableau `dons.list`. Le code est dans `src/game/dons.js`.
+
+- Un don a un `id` (définitif), un `name`, une `rarity` (`commun`, `rare` ou `legendaire`, tirée selon `dons.rarityWeights`), une `desc`, une `strat` (le conseil affiché) et des `mods`.
+- `donMods()` met les `mods` à l'échelle du rang. Les clés ordinaires (`xp`, `gold`, `lifesteal`…) s'ajoutent aux autres bonus. Les clés **conditionnelles** sont évaluées à chaque attaque dans `#attackValue` (`simulation.js`) : `lone` (aucun allié à moins de 7 cases), `pack` (par allié proche, 3 au maximum), `lowHpAtk` (sous 50 % de PV) et `momentum` (élan accumulé en tuant, `mo` dans l'instantané). Pour une nouvelle condition, déclarez la clé dans `MOD_KEYS`, traitez-la dans `#attackValue` et ajoutez un test dans `test/grande-aventure.test.js`.
+- Le rang (1 à `dons.maxRank`) vient de la résonance cumulée (`res`) : il faut `base × (rang − 1)^exponent` points (`dons.resonance`, soit 20 × (rang − 1)^2,4), et chaque rang ajoute `dons.perRank` (+15 %). Les gains sont aussi dans `dons.resonance` : `room` par salle, `floor` par étage, `boss` et `mystery`.
+
+## 13. Une forme de salle, un décor, les étages
+
+Le code est dans `src/game/dungeon.js` et les réglages dans `rules.dungeon` :
+
+- `shapes.weights` donne le poids de chaque forme en salle normale, `shapes.boss` en salle de boss, et `shapes.names` leur nom affiché.
+- Une nouvelle forme se déclare dans la fonction qui découpe la grille. Les cases de gouffre sont des obstacles marqués `v: 1` : la simulation les traite comme des murs, et seul le client les dessine en abîme.
+- La génération rend la salle connexe (`freeCellsConnected` : toute poche inaccessible devient du vide), et `test/grande-aventure.test.js` vérifie, sur 150 graines, que le décor, l'escalier et les apparitions sont sur des cases libres.
+- `decor.perArea` règle la densité du décor, sans collision. Le dessin se fait dans `drawDecor` (statique) et `drawLiveDecor` (animé) de `public/js/game.js`.
+- `floors` règle les étages : `chance` par rang, `deep` (chance d'un 3ᵉ étage), `max`, `lootMult`, `holdSeconds` et `waitSeconds`.
+
+## 14. Intelligence des monstres
+
+Les réglages sont dans `enemies.ai` :
+
+- l'IQ (0 à 3) vaut `iqByRank[rang]` + `floor((palier − 1) / tierStep)`, plus `iq` du type de monstre, plus 1 pour une élite, plafonné à `max` ;
+- les comportements sont dans `simulation.js` : `#pickTarget` (provocation, puis le héros le plus faible si IQ ≥ 2), `#tryDodge` (esquive, IQ ≥ 2, chances `dodgeChance`), `#chase` (contournement, IQ ≥ 1) et `#enemyShoot` (tir anticipé, IQ ≥ 3) ;
+- pour qu'un monstre soit plus malin que son rang, mettez `"iq": 1` sur son type.

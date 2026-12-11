@@ -66,3 +66,12 @@
 | Collisions fines, traversée des monstres | `physics.js`, `simulation.js` (`#pushEnemies`, `#unstick`) | `evolution-collision.test.js` |
 | Boutique et forge en partie, resynchronisation (rejeu compris) | `playerService.js`, `gameManager.syncInventory`, `replay.js` (`sys: 'sync'`) | `merchant.test.js`, `gates-classes.test.js` |
 | Exposition publique ngrok | `scripts/start-public.sh`, `scripts/start-public.ps1`, `docker-compose.yml` (profil `public`) | configuration validée (`docker compose config`) |
+| Salles à formes aléatoires, décor, étages et escaliers | `dungeon.js` (formes, `roomy`, `decor`, `stairs`), `simulation.js` (phase `stairs`, `floorDescend`) | `grande-aventure.test.js`, `dungeon.test.js` |
+| Butin plus rare, 940 objets, 6 emplacements | `items.json`, `rules.loot.itemChance`, `mods.js` (`EQUIP_TYPES`) | `loot.test.js`, `grande-aventure.test.js` |
+| Objets d'une autre classe (affinité, trait de domaine, compétence d'arme) | `mods.js`, `skills.js` (`weaponSkill`), `rules.affinity` | `grande-aventure.test.js`, `merchant.test.js` |
+| Don unique par joueur (résonance, nouveau tirage) | `dons.js`, `playerService.rerollDon`, `POST /api/character/don/reroll` | `grande-aventure.test.js` |
+| Sac de donjon limité, abandon, amélioration | `progression.js` (`backpackCapacity`), `simulation.js` (`packFull`, `drop`), `POST /api/backpack/upgrade` | `grande-aventure.test.js`, `anticheat.test.js` |
+| Échange d'objets entre joueurs | `sockets/index.js` (`trade:*`), `playerService.trade`, `repo.replacePlayers` | `grande-aventure.test.js` |
+| Classes Élémentaliste et Gardien (provocation) | `classes.json`, `simulation.js` (`chain`, `taunt`) | `grande-aventure.test.js` |
+| Intelligence des monstres par niveau | `enemies.json` (`ai`), `simulation.js` (`#enemyIq`, `#pickTarget`, `#tryDodge`) | `grande-aventure.test.js` |
+| Progression jusqu'au niveau 100 | `stats.js` (`xpForLevel`), `rules.progression` | `progression.test.js` |

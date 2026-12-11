@@ -11,6 +11,7 @@ export const FX_LIFE = {
   shield: 450, lvl: 1600, rankUp: 700,
   evolve: 2200, stealth: 500, ambush: 450, flurry: 520, drain: 700, arise: 900, domain: 1300, ally: 220, gate: 900,
   chest: 900, mimic: 900, dodge: 700, blink: 380, fuse: 400, roar: 900, bslash: 320,
+  chain: 420, taunt: 900, blinkP: 450, echo: 600, storm: 380,
 };
 
 const PALETTE = {
@@ -243,6 +244,19 @@ export class Vfx {
         this.shake = Math.max(this.shake, f.fire ? 350 : 140);
         break;
       case 'rain':
+        if (f.c === 'storm') {
+          // orage de l'élémentaliste : éclairs qui frappent la zone
+          for (let i = 0; i < 3; i++) {
+            const a = Math.random() * TAU;
+            const d = Math.sqrt(Math.random()) * f.r * T;
+            const x = f.x + Math.cos(a) * d;
+            const y = f.y + Math.sin(a) * d;
+            this.timed.push({ k: 'storm', x, y, born: performance.now(), seg: Array.from({ length: 6 }, (_, j) => [x + rand(-10, 10), y - 110 + j * 22]) });
+            this.burst(x, y, 8, { colors: ['#ffffff', '#ffe14d', '#9fe8ff'], speed: [40, 140], life: [150, 320], shape: 'line' });
+          }
+          this.decal(f.x, f.y, f.r * T * 0.9, 'rgba(120,200,255,0.18)', 900);
+          break;
+        }
         for (let i = 0; i < 16; i++) {
           const a = Math.random() * TAU;
           const d = Math.sqrt(Math.random()) * f.r * T;
@@ -284,6 +298,23 @@ export class Vfx {
       case 'blink':
         if (f.from) this.smoke(f.from[0], f.from[1], f.big ? 14 : 6, ['#140827', '#22103f', '#341a5e']);
         this.ring(f.x, f.y, f.big ? 30 : 12, f.big ? 30 : 14, { colors: f.cols ?? PALETTE.shadow, speed: [-80, -30], life: [250, 450] });
+        break;
+      case 'chain':
+        // chaîne d'éclairs : un arc entre chaque cible touchée
+        for (const [x, y] of f.pts ?? []) this.burst(x, y, 10, { colors: ['#ffffff', '#ffe14d', '#9fe8ff'], speed: [40, 150], life: [150, 320], shape: 'line' });
+        this.shake = Math.max(this.shake, 60);
+        break;
+      case 'taunt':
+        this.ring(f.x, f.y, f.r * T * 0.3, 32, { colors: ['#ffd54f', '#ff8a3d', '#ffffff'], speed: [f.r * T * 1.2, f.r * T * 1.8], life: [300, 500], shape: 'line' });
+        this.shake = Math.max(this.shake, 180);
+        break;
+      case 'blinkP':
+        if (f.from) this.burst(f.from[0], f.from[1], 16, { colors: PALETTE.frost, speed: [30, 100], life: [200, 400], shape: 'shard' });
+        this.ring(f.x, f.y, 6, 36, { colors: PALETTE.frost, speed: [f.r * T * 1.6, f.r * T * 2.4], life: [300, 550], shape: 'shard', size: [2, 4] });
+        this.decal(f.x, f.y, f.r * T, 'rgba(150,230,255,0.4)', 1800);
+        break;
+      case 'echo':
+        this.ring(f.x, f.y, 10, 18, { colors: PALETTE.system, speed: [40, 90], life: [300, 500] });
         break;
       case 'fuse':
         this.burst(f.x, f.y - 10, 8, { colors: PALETTE.fire, speed: [30, 90], life: [150, 300] });
@@ -422,6 +453,55 @@ export class Vfx {
           ctx.strokeStyle = `rgba(255,213,79,${a})`;
           ctx.lineWidth = 2;
           ctx.beginPath(); ctx.arc(f.x, f.y, 6 + k * 40, 0, TAU); ctx.stroke();
+          break;
+        case 'chain':
+        case 'storm': {
+          // éclair en zigzag (recalculé à chaque image : il crépite)
+          const pts = f.k === 'storm' ? f.seg : f.pts;
+          if (!pts || pts.length < 2) break;
+          ctx.globalCompositeOperation = 'lighter';
+          for (const [w, col] of [[6 * a + 1, 'rgba(120,200,255,0.5)'], [2, 'rgba(255,255,230,0.95)']]) {
+            ctx.strokeStyle = col;
+            ctx.lineWidth = w;
+            ctx.beginPath();
+            ctx.moveTo(pts[0][0], pts[0][1]);
+            for (let i = 1; i < pts.length; i++) {
+              const [x0, y0] = pts[i - 1];
+              const [x1, y1] = pts[i];
+              const mx = (x0 + x1) / 2 + rand(-6, 6);
+              const my = (y0 + y1) / 2 + rand(-6, 6);
+              ctx.lineTo(mx, my);
+              ctx.lineTo(x1, y1);
+            }
+            ctx.stroke();
+          }
+          ctx.globalCompositeOperation = 'source-over';
+          break;
+        }
+        case 'taunt':
+          ctx.strokeStyle = `rgba(255,213,79,${a * 0.9})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(f.x, f.y, 8 + k * f.r * T, 0, TAU); ctx.stroke();
+          ctx.font = '12px "Press Start 2P", monospace';
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 4; ctx.strokeStyle = '#000c';
+          ctx.strokeText('!', f.x, f.y - 30 - k * 10);
+          ctx.fillStyle = '#ffd54f';
+          ctx.fillText('!', f.x, f.y - 30 - k * 10);
+          break;
+        case 'blinkP':
+          if (f.from) {
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = `rgba(159,231,255,${a * 0.85})`;
+            ctx.lineWidth = 4 * a + 1;
+            ctx.beginPath(); ctx.moveTo(f.from[0], f.from[1]); ctx.lineTo(f.x, f.y); ctx.stroke();
+            ctx.globalCompositeOperation = 'source-over';
+          }
+          break;
+        case 'echo':
+          ctx.strokeStyle = `rgba(124,196,255,${a})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(f.x, f.y, 10 + k * 24, 0, TAU); ctx.stroke();
           break;
         case 'blink':
           if (f.from) {

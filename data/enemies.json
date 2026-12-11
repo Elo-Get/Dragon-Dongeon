@@ -875,7 +875,8 @@
       "keepMin": 4,
       "keepMax": 7,
       "projectileSpeed": 7,
-      "proj": "spore"
+      "proj": "spore",
+      "iq": 1
     },
     "serpentVenin": {
       "name": "Serpent venimeux",
@@ -928,7 +929,8 @@
       "speed": 3.6,
       "radius": 0.4,
       "blinkEvery": 4.5,
-      "blinkRange": 7
+      "blinkRange": 7,
+      "iq": 1
     },
     "cracheurSoufre": {
       "name": "Cracheur de soufre",
@@ -1006,7 +1008,8 @@
       "speed": 2.4,
       "radius": 0.4,
       "summonType": "diablotinLame",
-      "summonMax": 3
+      "summonMax": 3,
+      "iq": 1
     },
     "seigneurFosse": {
       "name": "Seigneur de la Fosse",
@@ -1054,6 +1057,404 @@
       "speed": 3.9,
       "radius": 0.42,
       "sack": true
+    },
+    "scarabee": {
+      "name": "Scarabée",
+      "biome": "desert",
+      "family": "scarab",
+      "palette": [
+        "#3a6b8a",
+        "#142a3a",
+        "#ffd54f"
+      ],
+      "behavior": "melee",
+      "minRank": "E",
+      "cost": 1,
+      "weight": 6,
+      "pv": 34,
+      "attaque": 10,
+      "defense": 3,
+      "range": 1.1,
+      "cadence": 0.9,
+      "xp": 12,
+      "or": 6,
+      "speed": 3.4,
+      "radius": 0.34
+    },
+    "scarabeeCracheur": {
+      "name": "Scarabée cracheur",
+      "biome": "desert",
+      "family": "scarab",
+      "palette": [
+        "#6b8a2a",
+        "#2a3a10",
+        "#c8ff7a"
+      ],
+      "behavior": "ranged",
+      "minRank": "E",
+      "cost": 2,
+      "weight": 4,
+      "pv": 36,
+      "attaque": 14,
+      "defense": 2,
+      "range": 7,
+      "cadence": 1.6,
+      "xp": 18,
+      "or": 8,
+      "speed": 3,
+      "radius": 0.34,
+      "keepMin": 4,
+      "keepMax": 7,
+      "projectileSpeed": 8.5,
+      "proj": "spore",
+      "iq": 1
+    },
+    "harpieSable": {
+      "name": "Harpie des sables",
+      "biome": "desert",
+      "family": "harpy",
+      "palette": [
+        "#b0763a",
+        "#5b3a1c",
+        "#ffd54f"
+      ],
+      "behavior": "charger",
+      "minRank": "D",
+      "cost": 3,
+      "weight": 3,
+      "pv": 60,
+      "attaque": 18,
+      "defense": 2,
+      "range": 1.2,
+      "cadence": 1,
+      "xp": 28,
+      "or": 11,
+      "speed": 4.2,
+      "radius": 0.36,
+      "chargeEvery": 3.5,
+      "chargeSpeed": 12,
+      "windup": 0.5,
+      "iq": 1
+    },
+    "momie": {
+      "name": "Momie",
+      "biome": "desert",
+      "family": "skeleton",
+      "palette": [
+        "#d9c8a8",
+        "#8a7a5a",
+        "#3ea6ff"
+      ],
+      "behavior": "melee",
+      "minRank": "D",
+      "cost": 3,
+      "weight": 3,
+      "pv": 120,
+      "attaque": 17,
+      "defense": 6,
+      "range": 1.2,
+      "cadence": 1.2,
+      "xp": 30,
+      "or": 12,
+      "speed": 2.4,
+      "radius": 0.4,
+      "slowOnHit": 0.3,
+      "regen": 0.01
+    },
+    "cultisteSoleil": {
+      "name": "Cultiste du soleil",
+      "biome": "desert",
+      "family": "cultist",
+      "palette": [
+        "#ffb02e",
+        "#7a2a10",
+        "#fff2b0"
+      ],
+      "behavior": "caster",
+      "minRank": "C",
+      "cost": 3,
+      "weight": 3,
+      "pv": 58,
+      "attaque": 18,
+      "defense": 2,
+      "range": 7.5,
+      "cadence": 2.6,
+      "xp": 30,
+      "or": 12,
+      "speed": 2.8,
+      "radius": 0.36,
+      "castRadius": 1.5,
+      "castDelay": 1,
+      "iq": 2
+    },
+    "crabeAbyssal": {
+      "name": "Crabe abyssal",
+      "biome": "abysses",
+      "family": "crab",
+      "palette": [
+        "#c2402a",
+        "#4a1008",
+        "#ffd1b0"
+      ],
+      "behavior": "melee",
+      "minRank": "E",
+      "cost": 2,
+      "weight": 6,
+      "pv": 80,
+      "attaque": 16,
+      "defense": 7,
+      "range": 1.2,
+      "cadence": 1.1,
+      "xp": 22,
+      "or": 9,
+      "speed": 3,
+      "radius": 0.42
+    },
+    "crabeGeant": {
+      "name": "Crabe géant",
+      "biome": "abysses",
+      "family": "crab",
+      "palette": [
+        "#5a1a6b",
+        "#1a0520",
+        "#ff9ab3"
+      ],
+      "behavior": "charger",
+      "minRank": "B",
+      "cost": 5,
+      "weight": 2,
+      "pv": 220,
+      "attaque": 30,
+      "defense": 10,
+      "range": 1.5,
+      "cadence": 1.4,
+      "xp": 60,
+      "or": 22,
+      "speed": 2.8,
+      "radius": 0.62,
+      "chargeEvery": 4.5,
+      "chargeSpeed": 10,
+      "windup": 0.8,
+      "iq": 1
+    },
+    "elementalEau": {
+      "name": "Élémentaire d'eau",
+      "biome": "abysses",
+      "family": "elemental",
+      "palette": [
+        "#3ea6ff",
+        "#0f2a4a",
+        "#cfe6ff"
+      ],
+      "behavior": "ranged",
+      "minRank": "E",
+      "cost": 3,
+      "weight": 4,
+      "pv": 64,
+      "attaque": 20,
+      "defense": 3,
+      "range": 7.5,
+      "cadence": 1.5,
+      "xp": 30,
+      "or": 11,
+      "speed": 3.2,
+      "radius": 0.4,
+      "keepMin": 4,
+      "keepMax": 7,
+      "projectileSpeed": 9,
+      "proj": "frost",
+      "slowOnHit": 0.3,
+      "iq": 2
+    },
+    "sireneHurlante": {
+      "name": "Sirène hurlante",
+      "biome": "abysses",
+      "family": "harpy",
+      "palette": [
+        "#33d6a6",
+        "#0f3a2a",
+        "#b9fff0"
+      ],
+      "behavior": "caster",
+      "minRank": "C",
+      "cost": 3,
+      "weight": 3,
+      "pv": 62,
+      "attaque": 22,
+      "defense": 3,
+      "range": 8,
+      "cadence": 2.4,
+      "xp": 34,
+      "or": 13,
+      "speed": 3.4,
+      "radius": 0.38,
+      "castRadius": 1.8,
+      "castDelay": 1.1,
+      "slowOnHit": 0.35,
+      "iq": 2
+    },
+    "cultisteAbysses": {
+      "name": "Prêtre des abysses",
+      "biome": "abysses",
+      "family": "cultist",
+      "palette": [
+        "#1f4a5a",
+        "#0a1a20",
+        "#7cf0ff"
+      ],
+      "behavior": "summoner",
+      "minRank": "B",
+      "cost": 4,
+      "weight": 2,
+      "pv": 90,
+      "attaque": 14,
+      "defense": 3,
+      "range": 7,
+      "cadence": 5,
+      "xp": 48,
+      "or": 18,
+      "speed": 2.5,
+      "radius": 0.4,
+      "summonType": "crabeAbyssal",
+      "summonMax": 3,
+      "iq": 2
+    },
+    "gardienAile": {
+      "name": "Gardien ailé",
+      "biome": "celeste",
+      "family": "harpy",
+      "palette": [
+        "#fff2b0",
+        "#b08a3a",
+        "#ffffff"
+      ],
+      "behavior": "blinker",
+      "minRank": "E",
+      "cost": 3,
+      "weight": 5,
+      "pv": 90,
+      "attaque": 26,
+      "defense": 6,
+      "range": 1.3,
+      "cadence": 1,
+      "xp": 40,
+      "or": 15,
+      "speed": 3.8,
+      "radius": 0.4,
+      "blinkEvery": 4,
+      "blinkRange": 7,
+      "iq": 2
+    },
+    "elementalLumiere": {
+      "name": "Élémentaire de lumière",
+      "biome": "celeste",
+      "family": "elemental",
+      "palette": [
+        "#ffd54f",
+        "#7a5a10",
+        "#ffffff"
+      ],
+      "behavior": "support",
+      "minRank": "E",
+      "cost": 3,
+      "weight": 3,
+      "pv": 70,
+      "attaque": 14,
+      "defense": 3,
+      "range": 6,
+      "cadence": 2.2,
+      "xp": 34,
+      "or": 13,
+      "speed": 2.8,
+      "radius": 0.38,
+      "healRatio": 0.22,
+      "keepMin": 4,
+      "keepMax": 7,
+      "projectileSpeed": 8,
+      "proj": "holy",
+      "iq": 2
+    },
+    "cultisteCeleste": {
+      "name": "Inquisiteur céleste",
+      "biome": "celeste",
+      "family": "cultist",
+      "palette": [
+        "#ffffff",
+        "#8a80b0",
+        "#ffd54f"
+      ],
+      "behavior": "ranged",
+      "minRank": "A",
+      "cost": 3,
+      "weight": 4,
+      "pv": 70,
+      "attaque": 26,
+      "defense": 4,
+      "range": 8,
+      "cadence": 1.4,
+      "xp": 40,
+      "or": 15,
+      "speed": 3.2,
+      "radius": 0.36,
+      "keepMin": 4.5,
+      "keepMax": 7.5,
+      "projectileSpeed": 10,
+      "proj": "holy",
+      "iq": 3
+    },
+    "sentinelleAstrale": {
+      "name": "Sentinelle astrale",
+      "biome": "celeste",
+      "family": "golem",
+      "palette": [
+        "#8a80b0",
+        "#2a2440",
+        "#fff2b0"
+      ],
+      "behavior": "charger",
+      "minRank": "A",
+      "cost": 6,
+      "weight": 2,
+      "pv": 300,
+      "attaque": 38,
+      "defense": 14,
+      "range": 1.6,
+      "cadence": 1.5,
+      "xp": 90,
+      "or": 30,
+      "speed": 2.6,
+      "radius": 0.7,
+      "chargeEvery": 5,
+      "chargeSpeed": 11,
+      "windup": 0.8,
+      "iq": 2
+    },
+    "anomalieStellaire": {
+      "name": "Anomalie stellaire",
+      "biome": "celeste",
+      "family": "elemental",
+      "palette": [
+        "#b26bff",
+        "#2a1257",
+        "#ff9ab3"
+      ],
+      "behavior": "bomber",
+      "minRank": "A",
+      "cost": 3,
+      "weight": 3,
+      "pv": 50,
+      "attaque": 30,
+      "defense": 1,
+      "range": 1.1,
+      "cadence": 1,
+      "xp": 30,
+      "or": 12,
+      "speed": 4,
+      "radius": 0.34,
+      "fuse": 0.8,
+      "blastRadius": 2,
+      "blastMult": 1.4,
+      "iq": 1
     }
   },
   "biomes": {
@@ -1161,21 +1562,69 @@
         "#2a0a08"
       ],
       "spark": "#ffb02e"
+    },
+    "desert": {
+      "name": "Désert des scarabées",
+      "minRank": "D",
+      "weight": 3,
+      "floor": [
+        "#3a2f1a",
+        "#4a3b20"
+      ],
+      "wall": "#ffb02e",
+      "block": [
+        "#8a6a3a",
+        "#4a3820"
+      ],
+      "spark": "#ffd54f"
+    },
+    "abysses": {
+      "name": "Abysses englouties",
+      "minRank": "B",
+      "weight": 3,
+      "floor": [
+        "#0b1a26",
+        "#102838"
+      ],
+      "wall": "#33d6a6",
+      "block": [
+        "#1f4a5a",
+        "#0f2a33"
+      ],
+      "spark": "#7cf0ff"
+    },
+    "celeste": {
+      "name": "Sanctuaire céleste",
+      "minRank": "A",
+      "weight": 2,
+      "floor": [
+        "#2a2440",
+        "#373055"
+      ],
+      "wall": "#fff2b0",
+      "block": [
+        "#d9d2f0",
+        "#8a80b0"
+      ],
+      "spark": "#ffd54f"
     }
   },
   "budget": [
     14,
-    17,
+    16,
+    18,
     20,
-    23,
+    22,
+    24,
     26,
-    29,
+    28,
+    30,
     32
   ],
   "aggroRange": 9,
   "packRadius": 2.2,
   "roomFactor": {
-    "perRoom": 0.3
+    "perRoom": 0.18
   },
   "elites": {
     "chance": {
@@ -1287,29 +1736,34 @@
       "commun": {
         "rolls": 0,
         "rare": 1,
-        "relic": 0.1
+        "relic": 0.1,
+        "destin": 0
       },
       "rare": {
         "rolls": 1,
         "rare": 1.4,
-        "relic": 0.25
+        "relic": 0.25,
+        "destin": 0.02
       },
       "epique": {
         "rolls": 1,
         "rare": 2,
-        "relic": 0.5
+        "relic": 0.5,
+        "destin": 0.05
       },
       "mythique": {
         "rolls": 2,
         "rare": 3,
         "relic": 1,
-        "relicMin": "epique"
+        "relicMin": "epique",
+        "destin": 0.15
       },
       "legendaire": {
         "rolls": 3,
         "rare": 5,
         "relic": 1,
-        "relicMin": "mythique"
+        "relicMin": "mythique",
+        "destin": 0.4
       }
     }
   },
@@ -2718,7 +3172,675 @@
           }
         ]
       }
+    },
+    "roiScarabee": {
+      "weight": 2,
+      "phase2Threshold": 0.5,
+      "phase2SpeedBonus": 0.3,
+      "summonFactorRoom": 3,
+      "name": "Khepri, Scarabée-roi",
+      "title": "Il pousse le soleil devant lui",
+      "rarity": "commun",
+      "minRank": "D",
+      "sprite": "scarab",
+      "palette": [
+        "#ffd54f",
+        "#7a5a10",
+        "#3ea6ff"
+      ],
+      "pv": 950,
+      "attaque": 27,
+      "defense": 10,
+      "radius": 1,
+      "speed": 2.8,
+      "xp": 360,
+      "or": 380,
+      "uniqueDrop": {
+        "item": "u-scarabee-or",
+        "chance": 0.08
+      },
+      "phases": {
+        "1": [
+          {
+            "id": "charge",
+            "multiplier": 1.1,
+            "interval": 5.5,
+            "first": 2,
+            "chargeSpeed": 10,
+            "maxDuration": 1.1,
+            "hitRange": 1.5
+          },
+          {
+            "id": "ring",
+            "multiplier": 0.5,
+            "interval": 5,
+            "first": 3,
+            "projectiles": 12,
+            "speed": 6.5,
+            "range": 11,
+            "proj": "coin"
+          }
+        ],
+        "2": [
+          {
+            "id": "charge",
+            "multiplier": 1.2,
+            "interval": 4,
+            "first": 1,
+            "chargeSpeed": 11.5,
+            "maxDuration": 1,
+            "hitRange": 1.5
+          },
+          {
+            "id": "salve",
+            "multiplier": 0.55,
+            "interval": 3,
+            "first": 2,
+            "projectiles": 7,
+            "spread": 70,
+            "speed": 8,
+            "range": 11,
+            "proj": "coin"
+          },
+          {
+            "id": "invocation",
+            "interval": 12,
+            "first": 4,
+            "count": 4,
+            "type": "scarabee"
+          }
+        ]
+      }
+    },
+    "karkinos": {
+      "weight": 2,
+      "phase2Threshold": 0.5,
+      "phase2SpeedBonus": 0.3,
+      "summonFactorRoom": 3,
+      "name": "Karkinos, Crabe colossal",
+      "title": "La carapace qui a brisé mille lames",
+      "rarity": "rare",
+      "minRank": "C",
+      "sprite": "crab",
+      "palette": [
+        "#c2402a",
+        "#4a1008",
+        "#ffd1b0"
+      ],
+      "pv": 1250,
+      "attaque": 30,
+      "defense": 16,
+      "radius": 1.2,
+      "speed": 2.4,
+      "xp": 480,
+      "or": 460,
+      "uniqueDrop": {
+        "item": "u-pince-karkinos",
+        "chance": 0.1
+      },
+      "phases": {
+        "1": [
+          {
+            "id": "nova",
+            "multiplier": 1.3,
+            "interval": 6,
+            "first": 3,
+            "telegraph": 1.2,
+            "radius": 3.6
+          },
+          {
+            "id": "salve",
+            "multiplier": 0.5,
+            "interval": 3.2,
+            "first": 2,
+            "projectiles": 5,
+            "spread": 50,
+            "speed": 8,
+            "range": 11,
+            "proj": "frost"
+          }
+        ],
+        "2": [
+          {
+            "id": "charge",
+            "multiplier": 1.3,
+            "interval": 4.5,
+            "first": 2,
+            "chargeSpeed": 10,
+            "maxDuration": 1.2,
+            "hitRange": 1.8
+          },
+          {
+            "id": "nova",
+            "multiplier": 1.4,
+            "interval": 5,
+            "first": 3,
+            "telegraph": 1,
+            "radius": 4
+          },
+          {
+            "id": "invocation",
+            "interval": 13,
+            "first": 5,
+            "count": 3,
+            "type": "crabeAbyssal"
+          }
+        ]
+      }
+    },
+    "pharaonDechu": {
+      "weight": 2,
+      "phase2Threshold": 0.5,
+      "phase2SpeedBonus": 0.3,
+      "summonFactorRoom": 3,
+      "name": "Ankh-Ra, Pharaon déchu",
+      "title": "Trois mille ans de colère",
+      "rarity": "rare",
+      "minRank": "C",
+      "sprite": "cultist",
+      "palette": [
+        "#ffd54f",
+        "#1f3f6b",
+        "#ff8a1f"
+      ],
+      "pv": 1150,
+      "attaque": 31,
+      "defense": 11,
+      "radius": 1,
+      "speed": 2.7,
+      "xp": 500,
+      "or": 480,
+      "uniqueDrop": {
+        "item": "u-masque-pharaon",
+        "chance": 0.1
+      },
+      "phases": {
+        "1": [
+          {
+            "id": "meteors",
+            "multiplier": 1.2,
+            "interval": 6,
+            "first": 2,
+            "count": 6,
+            "radius": 1.5,
+            "delay": 1.1,
+            "fx": "fire"
+          },
+          {
+            "id": "blink",
+            "multiplier": 1.3,
+            "interval": 5,
+            "first": 4,
+            "telegraph": 0.6,
+            "radius": 2.4
+          }
+        ],
+        "2": [
+          {
+            "id": "spiral",
+            "multiplier": 0.5,
+            "interval": 7,
+            "first": 1,
+            "duration": 3.5,
+            "rate": 14,
+            "arms": 5,
+            "speed": 6.5,
+            "range": 13,
+            "turn": 2.2,
+            "proj": "coin"
+          },
+          {
+            "id": "meteors",
+            "multiplier": 1.3,
+            "interval": 5,
+            "first": 3,
+            "count": 8,
+            "radius": 1.5,
+            "delay": 1,
+            "fx": "fire"
+          },
+          {
+            "id": "invocation",
+            "interval": 12,
+            "first": 5,
+            "count": 3,
+            "type": "momie"
+          }
+        ]
+      }
+    },
+    "thalassa": {
+      "weight": 2,
+      "phase2Threshold": 0.5,
+      "phase2SpeedBonus": 0.3,
+      "summonFactorRoom": 3,
+      "name": "Thalassa, Reine des sirènes",
+      "title": "Son chant noie les vivants",
+      "rarity": "epique",
+      "minRank": "B",
+      "sprite": "harpy",
+      "palette": [
+        "#33d6a6",
+        "#0f3a2a",
+        "#b9fff0"
+      ],
+      "pv": 1450,
+      "attaque": 34,
+      "defense": 11,
+      "radius": 1,
+      "speed": 3,
+      "xp": 640,
+      "or": 520,
+      "uniqueDrop": {
+        "item": "u-conque-thalassa",
+        "chance": 0.12
+      },
+      "phases": {
+        "1": [
+          {
+            "id": "ring",
+            "multiplier": 0.55,
+            "interval": 4,
+            "first": 2,
+            "projectiles": 16,
+            "speed": 7,
+            "range": 13,
+            "proj": "frost"
+          },
+          {
+            "id": "blink",
+            "multiplier": 1.3,
+            "interval": 5,
+            "first": 3,
+            "telegraph": 0.55,
+            "radius": 2.4
+          }
+        ],
+        "2": [
+          {
+            "id": "spiral",
+            "multiplier": 0.5,
+            "interval": 6.5,
+            "first": 1,
+            "duration": 4,
+            "rate": 16,
+            "arms": 6,
+            "speed": 7,
+            "range": 14,
+            "turn": -2.4,
+            "proj": "frost"
+          },
+          {
+            "id": "blink",
+            "multiplier": 1.4,
+            "interval": 3.5,
+            "first": 2,
+            "telegraph": 0.5,
+            "radius": 2.6
+          },
+          {
+            "id": "invocation",
+            "interval": 12,
+            "first": 5,
+            "count": 3,
+            "type": "sireneHurlante"
+          }
+        ]
+      }
+    },
+    "seraphinDechu": {
+      "weight": 2,
+      "phase2Threshold": 0.5,
+      "phase2SpeedBonus": 0.3,
+      "summonFactorRoom": 3,
+      "name": "Séraphin déchu",
+      "title": "Banni du ciel, il le maudit",
+      "rarity": "epique",
+      "minRank": "B",
+      "sprite": "harpy",
+      "palette": [
+        "#2a2233",
+        "#0b0712",
+        "#ff2e63"
+      ],
+      "pv": 1400,
+      "attaque": 35,
+      "defense": 12,
+      "radius": 1,
+      "speed": 3.2,
+      "xp": 660,
+      "or": 540,
+      "uniqueDrop": {
+        "item": "u-pas-seraphin",
+        "chance": 0.12
+      },
+      "phases": {
+        "1": [
+          {
+            "id": "charge",
+            "multiplier": 1.2,
+            "interval": 4.5,
+            "first": 2,
+            "chargeSpeed": 12,
+            "maxDuration": 1,
+            "hitRange": 1.6
+          },
+          {
+            "id": "salve",
+            "multiplier": 0.55,
+            "interval": 3,
+            "first": 3,
+            "projectiles": 9,
+            "spread": 80,
+            "speed": 8.5,
+            "range": 12,
+            "proj": "blood"
+          }
+        ],
+        "2": [
+          {
+            "id": "meteors",
+            "multiplier": 1.3,
+            "interval": 5,
+            "first": 2,
+            "count": 8,
+            "radius": 1.6,
+            "delay": 1,
+            "fx": "void"
+          },
+          {
+            "id": "charge",
+            "multiplier": 1.3,
+            "interval": 3.5,
+            "first": 1,
+            "chargeSpeed": 13,
+            "maxDuration": 1,
+            "hitRange": 1.6
+          },
+          {
+            "id": "spiral",
+            "multiplier": 0.5,
+            "interval": 7,
+            "first": 4,
+            "duration": 3.5,
+            "rate": 14,
+            "arms": 6,
+            "speed": 7,
+            "range": 14,
+            "turn": 2.4,
+            "proj": "blood"
+          }
+        ]
+      }
+    },
+    "grandPretre": {
+      "weight": 2,
+      "phase2Threshold": 0.5,
+      "phase2SpeedBonus": 0.3,
+      "summonFactorRoom": 3,
+      "name": "Le Grand Prêtre du Culte",
+      "title": "Il prie pour la fin du monde",
+      "rarity": "rare",
+      "minRank": "C",
+      "sprite": "cultist",
+      "palette": [
+        "#5a0f24",
+        "#200510",
+        "#ffd54f"
+      ],
+      "pv": 1100,
+      "attaque": 29,
+      "defense": 10,
+      "radius": 0.95,
+      "speed": 2.6,
+      "xp": 480,
+      "or": 470,
+      "uniqueDrop": {
+        "item": "u-evangile-culte",
+        "chance": 0.1
+      },
+      "phases": {
+        "1": [
+          {
+            "id": "ring",
+            "multiplier": 0.5,
+            "interval": 4.5,
+            "first": 2,
+            "projectiles": 14,
+            "speed": 6.5,
+            "range": 12,
+            "proj": "soul"
+          },
+          {
+            "id": "invocation",
+            "interval": 10,
+            "first": 4,
+            "count": 3,
+            "type": "cultisteSoleil"
+          }
+        ],
+        "2": [
+          {
+            "id": "spiral",
+            "multiplier": 0.5,
+            "interval": 6,
+            "first": 1,
+            "duration": 4,
+            "rate": 16,
+            "arms": 4,
+            "speed": 6.5,
+            "range": 13,
+            "turn": 2,
+            "proj": "soul"
+          },
+          {
+            "id": "meteors",
+            "multiplier": 1.2,
+            "interval": 5,
+            "first": 3,
+            "count": 7,
+            "radius": 1.5,
+            "delay": 1.1,
+            "fx": "void"
+          },
+          {
+            "id": "invocation",
+            "interval": 10,
+            "first": 5,
+            "count": 4,
+            "type": "cultisteSoleil"
+          }
+        ]
+      }
+    },
+    "archonteLumiere": {
+      "weight": 2,
+      "phase2Threshold": 0.5,
+      "phase2SpeedBonus": 0.3,
+      "summonFactorRoom": 3,
+      "name": "L'Archonte de lumière",
+      "title": "La lumière qui juge",
+      "rarity": "mythique",
+      "minRank": "A",
+      "sprite": "elemental",
+      "palette": [
+        "#fff2b0",
+        "#b08a3a",
+        "#ffffff"
+      ],
+      "pv": 2200,
+      "attaque": 45,
+      "defense": 15,
+      "radius": 1.2,
+      "speed": 2.8,
+      "xp": 1350,
+      "or": 1250,
+      "uniqueDrop": {
+        "item": "u-couronne-archonte",
+        "chance": 0.2
+      },
+      "phases": {
+        "1": [
+          {
+            "id": "ring",
+            "multiplier": 0.6,
+            "interval": 3.6,
+            "first": 2,
+            "projectiles": 22,
+            "speed": 7.5,
+            "range": 14,
+            "proj": "holy"
+          },
+          {
+            "id": "meteors",
+            "multiplier": 1.3,
+            "interval": 6,
+            "first": 3,
+            "count": 9,
+            "radius": 1.6,
+            "delay": 1.1,
+            "fx": "holy"
+          }
+        ],
+        "2": [
+          {
+            "id": "spiral",
+            "multiplier": 0.55,
+            "interval": 6,
+            "first": 1,
+            "duration": 4,
+            "rate": 20,
+            "arms": 8,
+            "speed": 7.5,
+            "range": 15,
+            "turn": 2.6,
+            "proj": "holy"
+          },
+          {
+            "id": "blink",
+            "multiplier": 1.6,
+            "interval": 3,
+            "first": 2,
+            "telegraph": 0.45,
+            "radius": 2.8
+          },
+          {
+            "id": "nova",
+            "multiplier": 1.5,
+            "interval": 7,
+            "first": 4,
+            "telegraph": 1,
+            "radius": 4.2
+          },
+          {
+            "id": "invocation",
+            "interval": 12,
+            "first": 5,
+            "count": 3,
+            "type": "gardienAile"
+          }
+        ]
+      }
+    },
+    "architecte": {
+      "weight": 1,
+      "phase2Threshold": 0.5,
+      "phase2SpeedBonus": 0.3,
+      "summonFactorRoom": 3,
+      "name": "L'Architecte du Système",
+      "title": "[SYSTÈME] Créateur des portails",
+      "rarity": "legendaire",
+      "minRank": "S",
+      "sprite": "elemental",
+      "palette": [
+        "#0b0820",
+        "#000000",
+        "#ff8a1f"
+      ],
+      "pv": 2600,
+      "attaque": 48,
+      "defense": 17,
+      "radius": 1.3,
+      "speed": 2.8,
+      "xp": 2000,
+      "or": 1900,
+      "uniqueDrop": {
+        "item": "u-cle-architecte",
+        "chance": 0.35
+      },
+      "phases": {
+        "1": [
+          {
+            "id": "ring",
+            "multiplier": 0.6,
+            "interval": 3.4,
+            "first": 2,
+            "projectiles": 24,
+            "speed": 7.5,
+            "range": 15,
+            "proj": "void"
+          },
+          {
+            "id": "blink",
+            "multiplier": 1.5,
+            "interval": 4,
+            "first": 3,
+            "telegraph": 0.5,
+            "radius": 2.8
+          },
+          {
+            "id": "meteors",
+            "multiplier": 1.3,
+            "interval": 6,
+            "first": 4,
+            "count": 10,
+            "radius": 1.6,
+            "delay": 1,
+            "fx": "void"
+          }
+        ],
+        "2": [
+          {
+            "id": "spiral",
+            "multiplier": 0.55,
+            "interval": 5.5,
+            "first": 1,
+            "duration": 4.5,
+            "rate": 22,
+            "arms": 8,
+            "speed": 8,
+            "range": 15,
+            "turn": -2.8,
+            "proj": "void"
+          },
+          {
+            "id": "meteors",
+            "multiplier": 1.4,
+            "interval": 4,
+            "first": 2,
+            "count": 12,
+            "radius": 1.6,
+            "delay": 0.9,
+            "fx": "void"
+          },
+          {
+            "id": "nova",
+            "multiplier": 1.6,
+            "interval": 6,
+            "first": 3,
+            "telegraph": 0.9,
+            "radius": 4.4
+          },
+          {
+            "id": "invocation",
+            "interval": 10,
+            "first": 5,
+            "count": 3,
+            "type": "anomalieStellaire"
+          }
+        ]
+      }
     }
   },
-  "areaRef": 650
+  "areaRef": 760
 }

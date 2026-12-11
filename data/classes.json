@@ -1498,5 +1498,618 @@
         }
       ]
     ]
+  },
+  "elementaliste": {
+    "name": "Élémentaliste",
+    "role": "Mage des tempêtes : foudre en chaîne, orages et téléportation glacée",
+    "base": {
+      "pv": 80,
+      "attaque": 11,
+      "defense": 2
+    },
+    "growth": {
+      "pv": 7.4,
+      "attaque": 1.15,
+      "defense": 0.27
+    },
+    "basicAttack": {
+      "type": "projectile",
+      "range": 7,
+      "cadence": 0.6,
+      "multiplier": 0.8,
+      "speed": 13,
+      "proj": "bolt"
+    },
+    "skills": [
+      {
+        "id": "eclairChaine",
+        "slot": "q",
+        "name": "Éclair en chaîne",
+        "icon": "⚡",
+        "desc": "Foudroie l'ennemi visé puis rebondit sur ses voisins.",
+        "type": "chain",
+        "range": 7,
+        "jumpRange": 3.6,
+        "maxRank": 5,
+        "cooldown": [
+          4.6,
+          4.3,
+          4,
+          3.7,
+          3.4
+        ],
+        "multiplier": [
+          1.3,
+          1.51,
+          1.73,
+          1.94,
+          2.15
+        ],
+        "jumps": [
+          2,
+          2,
+          3,
+          3,
+          4
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Foudre fourchue",
+            "icon": "🌩️",
+            "desc": "Deux rebonds de plus.",
+            "power": 1.15,
+            "set": {
+              "jumps": [
+                4,
+                4,
+                5,
+                5,
+                6
+              ]
+            }
+          },
+          {
+            "level": 15,
+            "name": "Tempête cinglante",
+            "icon": "⛈️",
+            "desc": "Rebonds en série qui étourdissent (0,4 s).",
+            "power": 1.2,
+            "cdr": 0.9,
+            "set": {
+              "jumps": [
+                5,
+                6,
+                6,
+                7,
+                8
+              ],
+              "stun": 0.4
+            }
+          }
+        ]
+      },
+      {
+        "id": "orage",
+        "slot": "w",
+        "name": "Orage",
+        "icon": "🌧️",
+        "desc": "Des éclairs frappent la zone visée à plusieurs reprises.",
+        "type": "rain",
+        "fx": "storm",
+        "range": 8,
+        "radius": 2.2,
+        "impacts": 4,
+        "interval": 0.4,
+        "maxRank": 5,
+        "cooldown": [
+          12,
+          11.25,
+          10.5,
+          9.75,
+          9
+        ],
+        "multiplier": [
+          0.75,
+          0.85,
+          0.95,
+          1.05,
+          1.15
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Orage grondant",
+            "icon": "🌀",
+            "desc": "Zone plus large.",
+            "power": 1.15,
+            "set": {
+              "radius": 2.7
+            }
+          },
+          {
+            "level": 15,
+            "name": "Ciel en furie",
+            "icon": "🌪️",
+            "desc": "Six impacts, zone immense.",
+            "power": 1.15,
+            "set": {
+              "radius": 3,
+              "impacts": 6
+            }
+          }
+        ]
+      },
+      {
+        "id": "transfertGivre",
+        "slot": "e",
+        "name": "Transfert de givre",
+        "icon": "❄️",
+        "desc": "Se téléporte au point visé et gèle les ennemis autour (ralentis).",
+        "type": "blink",
+        "range": 6,
+        "radius": 2.2,
+        "slow": 0.45,
+        "maxRank": 5,
+        "cooldown": [
+          11,
+          10.13,
+          9.25,
+          8.38,
+          7.5
+        ],
+        "multiplier": [
+          0.6,
+          0.71,
+          0.83,
+          0.94,
+          1.05
+        ],
+        "slowDuration": [
+          1.5,
+          1.75,
+          2,
+          2.25,
+          2.5
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Saut polaire",
+            "icon": "🧊",
+            "desc": "Portée et zone accrues.",
+            "power": 1.15,
+            "set": {
+              "range": 7.5,
+              "radius": 2.7
+            }
+          },
+          {
+            "level": 15,
+            "name": "Pas du blizzard",
+            "icon": "🌨️",
+            "desc": "Gèle sur place 0,8 s.",
+            "power": 1.2,
+            "cdr": 0.85,
+            "set": {
+              "range": 8,
+              "radius": 3,
+              "freeze": 0.8
+            }
+          }
+        ]
+      },
+      {
+        "id": "tempeteElementaire",
+        "slot": "r",
+        "name": "Tempête élémentaire",
+        "icon": "🌩️",
+        "desc": "Ultime : un déluge d'éclairs s'abat sur une large zone.",
+        "type": "rain",
+        "fx": "storm",
+        "range": 8,
+        "radius": 3.2,
+        "impacts": 8,
+        "interval": 0.3,
+        "maxRank": 3,
+        "cooldown": [
+          34,
+          29,
+          24
+        ],
+        "multiplier": [
+          0.9,
+          1.15,
+          1.4
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Œil du cyclone",
+            "icon": "🌀",
+            "desc": "Dix impacts, zone élargie.",
+            "power": 1.1,
+            "set": {
+              "impacts": 10,
+              "radius": 3.6
+            }
+          },
+          {
+            "level": 15,
+            "name": "Colère des cieux",
+            "icon": "⚡",
+            "desc": "Douze impacts dévastateurs.",
+            "power": 1.2,
+            "set": {
+              "impacts": 12,
+              "radius": 4
+            }
+          }
+        ]
+      }
+    ],
+    "skins": [
+      {
+        "id": "tempetiste",
+        "name": "Tempêtiste",
+        "level": 1
+      },
+      {
+        "id": "givremancien",
+        "name": "Givremancien",
+        "level": 5
+      },
+      {
+        "id": "foudroyant",
+        "name": "Foudroyant",
+        "level": 10
+      }
+    ],
+    "titles": [
+      "Élémentaliste",
+      "Maître des tempêtes",
+      "Avatar élémentaire"
+    ],
+    "speed": 3.6,
+    "paths": [
+      [
+        {
+          "id": "fulgurant",
+          "name": "Fulgurant",
+          "desc": "La foudre frappe plus fort et plus souvent en critique.",
+          "mods": {
+            "crit": 0.1,
+            "critDmg": 0.3
+          }
+        },
+        {
+          "id": "cryomancien",
+          "name": "Cryomancien",
+          "desc": "Sorts plus fréquents, peau de givre.",
+          "mods": {
+            "cdr": 0.12,
+            "def": 0.1
+          }
+        }
+      ],
+      [
+        {
+          "id": "avatarTempete",
+          "name": "Avatar de la tempête",
+          "desc": "Attaques plus rapides et plus puissantes ; les sorts résonnent parfois.",
+          "mods": {
+            "atk": 0.1,
+            "atkSpeed": 0.12,
+            "echo": 0.06
+          }
+        },
+        {
+          "id": "coeurGlace",
+          "name": "Cœur de glace",
+          "desc": "Survit à tout : PV, régénération, esquive.",
+          "mods": {
+            "hp": 0.15,
+            "regen": 0.006,
+            "dodge": 0.06
+          }
+        }
+      ]
+    ]
+  },
+  "gardien": {
+    "name": "Gardien",
+    "role": "Tank : provoque les ennemis, encaisse et protège le groupe",
+    "base": {
+      "pv": 165,
+      "attaque": 12,
+      "defense": 9
+    },
+    "growth": {
+      "pv": 16,
+      "attaque": 1.3,
+      "defense": 0.75
+    },
+    "basicAttack": {
+      "type": "melee",
+      "range": 1.5,
+      "cadence": 0.7,
+      "multiplier": 1,
+      "arc": 110
+    },
+    "skills": [
+      {
+        "id": "coupBouclier",
+        "slot": "q",
+        "name": "Coup de bouclier",
+        "icon": "🛡️",
+        "desc": "Frappe devant soi et étourdit.",
+        "type": "arc",
+        "range": 2.1,
+        "arc": 100,
+        "maxRank": 5,
+        "cooldown": [
+          7,
+          6.5,
+          6,
+          5.5,
+          5
+        ],
+        "multiplier": [
+          1.2,
+          1.4,
+          1.6,
+          1.8,
+          2
+        ],
+        "stun": [
+          0.5,
+          0.6,
+          0.7,
+          0.8,
+          0.9
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Choc du rempart",
+            "icon": "💥",
+            "desc": "Arc plus large.",
+            "power": 1.15,
+            "set": {
+              "arc": 150,
+              "range": 2.4
+            }
+          },
+          {
+            "level": 15,
+            "name": "Séisme d'acier",
+            "icon": "🌋",
+            "desc": "Frappe tout autour de soi.",
+            "power": 1.2,
+            "cdr": 0.9,
+            "set": {
+              "arc": 360,
+              "range": 2.8
+            }
+          }
+        ]
+      },
+      {
+        "id": "provocation",
+        "slot": "w",
+        "name": "Provocation",
+        "icon": "📢",
+        "desc": "Force les ennemis proches à l'attaquer et réduit les dégâts subis.",
+        "type": "taunt",
+        "radius": 5,
+        "maxRank": 5,
+        "cooldown": [
+          14,
+          13,
+          12,
+          11,
+          10
+        ],
+        "duration": [
+          2.5,
+          3,
+          3.5,
+          4,
+          4.5
+        ],
+        "reduction": [
+          0.2,
+          0.25,
+          0.3,
+          0.35,
+          0.4
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Défi du champion",
+            "icon": "🦁",
+            "desc": "Portée accrue.",
+            "power": 1.1,
+            "set": {
+              "radius": 6.5
+            }
+          },
+          {
+            "level": 15,
+            "name": "Mur vivant",
+            "icon": "🗿",
+            "desc": "Renvoie 30 % des coups subis pendant la provocation.",
+            "power": 1.15,
+            "set": {
+              "radius": 7,
+              "thorns": 0.3
+            }
+          }
+        ]
+      },
+      {
+        "id": "rempart",
+        "slot": "e",
+        "name": "Rempart",
+        "icon": "🧱",
+        "desc": "Bouclier qui protège tout le groupe.",
+        "type": "shield",
+        "group": true,
+        "duration": 5,
+        "maxRank": 5,
+        "cooldown": [
+          16,
+          15,
+          14,
+          13,
+          12
+        ],
+        "absorbRatio": [
+          0.12,
+          0.15,
+          0.18,
+          0.21,
+          0.24
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Rempart béni",
+            "icon": "✨",
+            "desc": "Bouclier plus solide.",
+            "power": 1.25,
+            "set": {}
+          },
+          {
+            "level": 15,
+            "name": "Forteresse",
+            "icon": "🏰",
+            "desc": "Bouclier plus long.",
+            "power": 1.3,
+            "set": {
+              "duration": 7
+            }
+          }
+        ]
+      },
+      {
+        "id": "bastion",
+        "slot": "r",
+        "name": "Bastion inébranlable",
+        "icon": "🏯",
+        "desc": "Ultime : étourdit les ennemis proches, soigne et protège le groupe.",
+        "type": "groupBuff",
+        "shoutRadius": 4,
+        "shoutStun": 1.2,
+        "heal": 0.1,
+        "maxRank": 3,
+        "cooldown": [
+          36,
+          31,
+          26
+        ],
+        "damageReduction": [
+          0.35,
+          0.45,
+          0.55
+        ],
+        "duration": [
+          5,
+          6,
+          7
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Bastion sacré",
+            "icon": "⛪",
+            "desc": "Soin et zone accrus.",
+            "power": 1.1,
+            "set": {
+              "shoutRadius": 5,
+              "heal": 0.15
+            }
+          },
+          {
+            "level": 15,
+            "name": "Bastion éternel",
+            "icon": "♾️",
+            "desc": "Étourdit plus longtemps, soigne davantage.",
+            "power": 1.15,
+            "set": {
+              "shoutRadius": 6,
+              "heal": 0.2,
+              "shoutStun": 1.8
+            }
+          }
+        ]
+      }
+    ],
+    "skins": [
+      {
+        "id": "rempart",
+        "name": "Rempart d'acier",
+        "level": 1
+      },
+      {
+        "id": "paladin",
+        "name": "Paladin",
+        "level": 5
+      },
+      {
+        "id": "titan",
+        "name": "Titan",
+        "level": 10
+      }
+    ],
+    "titles": [
+      "Gardien",
+      "Rempart vivant",
+      "Bastion éternel"
+    ],
+    "speed": 3.8,
+    "paths": [
+      [
+        {
+          "id": "bastion",
+          "name": "Bastion",
+          "desc": "Une défense impénétrable.",
+          "mods": {
+            "def": 0.25,
+            "hp": 0.1
+          }
+        },
+        {
+          "id": "vengeur",
+          "name": "Vengeur",
+          "desc": "Renvoie les coups et frappe plus fort.",
+          "mods": {
+            "thorns": 0.35,
+            "atk": 0.08
+          }
+        }
+      ],
+      [
+        {
+          "id": "protecteur",
+          "name": "Protecteur sacré",
+          "desc": "Soigne les alliés proches et commence chaque salle protégé.",
+          "mods": {
+            "allyRegen": 0.01,
+            "shieldOnRoom": 0.25
+          }
+        },
+        {
+          "id": "colosse",
+          "name": "Colosse",
+          "desc": "Immense réserve de vie qui se nourrit des coups portés.",
+          "mods": {
+            "hp": 0.2,
+            "lifesteal": 0.05
+          }
+        }
+      ]
+    ]
   }
 }

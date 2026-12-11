@@ -7,7 +7,7 @@
 import { GameError } from './errors.js';
 import { addMods } from './mods.js';
 
-export const ENCHANT_SLOTS = ['weapon', 'armor', 'relic'];
+export const ENCHANT_SLOTS = ['weapon', 'offhand', 'helmet', 'armor', 'legs', 'relic'];
 
 // ------------------------------------------------------------------ paliers et groupe
 
@@ -126,4 +126,21 @@ export function enchantChance(rules, next, fails = 0) {
   const E = rules.enchant;
   const base = E.chance[next - 1] ?? 0;
   return Math.min(1, base + (E.pityPerFail ?? 0) * fails);
+}
+
+// ------------------------------------------------------------------ sac de donjon
+
+/** Capacité du sac de donjon : objets (équipements, reliques) que l'on peut rapporter d'une expédition. */
+export function backpackCapacity(rules, level = 0, mods = {}) {
+  const B = rules.backpack;
+  if (!B) return Infinity;
+  return B.base + B.perLevel * Math.min(B.maxLevel, Math.max(0, level)) + Math.floor(mods.backpack ?? 0);
+}
+
+/** Coût du passage au niveau de sac `next`. */
+export function backpackCost(rules, next) {
+  const c = rules.backpack.cost;
+  const cost = { gold: Math.round(c.goldBase * next ** c.goldExponent), 'eclat-braise': Math.ceil(next * c.braisePerLevel) };
+  if (next >= c.stoneFrom) cost['pierre-eveil'] = (next - c.stoneFrom + 1) * (c.stonePerLevel ?? 1);
+  return cost;
 }

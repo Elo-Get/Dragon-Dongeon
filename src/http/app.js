@@ -116,6 +116,14 @@ export function createApp(deps) {
     res.json(await players.setSkin(req.user.playerId, parse(schemas.skin, req.body)));
   }));
 
+  app.post('/api/character/don/reroll', requireAuth, wrap(async (req, res) => {
+    res.json(await players.rerollDon(req.user.playerId, parse(schemas.donReroll, req.body)));
+  }));
+  app.post('/api/backpack/upgrade', requireAuth, wrap(async (req, res) => {
+    parse(schemas.backpack, req.body);
+    res.json(await players.upgradeBackpack(req.user.playerId));
+  }));
+
   // ---------- forge
   app.post('/api/craft/fuse', requireAuth, wrap(async (req, res) => {
     res.json(await players.fuse(req.user.playerId, parse(schemas.fuse, req.body)));

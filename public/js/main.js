@@ -1,5 +1,5 @@
 // Application : écrans, hub (personnage, inventaire, marchand, classements, admin), salon, résultats.
-import { state, api, toast, $, h, CLASS_ICON, CLASS_COLOR, TYPE_ICON, item, itemLabel, lootTag, sellValue, canUpgrade, pointsAvailable, maxRankAt, skillDetails, itemImg, resolveSkill, TIER_NAME, classTitle, gateInfo, SLOT_NAME, modsList } from './api.js';
+import { state, api, toast, $, h, CLASS_ICON, CLASS_COLOR, TYPE_ICON, item, itemLabel, lootTag, sellValue, canUpgrade, pointsAvailable, maxRankAt, skillDetails, itemImg, resolveSkill, TIER_NAME, classTitle, gateInfo, SLOT_NAME, modsList, EQUIP_TYPES, affinityTag, donCard } from './api.js';
 import { Game } from './game.js';
 import { renderKeybindEditor, gameChatEnabled, setGameChat } from './keybinds.js';
 import { drawHero, DEFAULT_SKIN } from './sprites.js';
@@ -7,6 +7,7 @@ import { drawHero, DEFAULT_SKIN } from './sprites.js';
 let socket = null;
 let party = null;
 let game = null;
+let trade = null; // échange en cours dans le salon
 let selectedSlot = null;
 let keyEditor = null;
 
@@ -160,7 +161,11 @@ function connectSocket() {
     if (p.status === 'lobby') renderLobby(!busy);
     updatePlayTab();
   });
-  socket.on('party:closed', () => { party = null; updatePlayTab(); });
+  socket.on('party:closed', () => { party = null; trade = null; updatePlayTab(); });
+  socket.on('trade:state', (t) => { trade = t; renderTrade(); });
+  socket.on('trade:done', (t) => { if (t.a === state.me?.id || t.b === state.me?.id) toast('Échange réalisé !', 'ok'); });
+  socket.on('trade:failed', (r) => toast(`Échange annulé : ${r.error}`, 'err'));
+  socket.on('profile:update', () => { refreshMe().catch(() => {}); });
   socket.on('chat:message', (m) => addChat(m));
   socket.on('game:start', (g) => startGame(g));
   socket.on('game:resume', (g) => { startGame(g); toast('Reconnecté à la partie', 'ok'); });
@@ -244,15 +249,17 @@ function renderCharacter() {
   $('#char-stats').append(h('div', { class: 'mods' }, mods.length ? mods.map((m) => h('span', { class: 'mod' }, m)) : h('span', { class: 'hint' }, 'Aucun bonus passif : choisissez une voie (niveau 8), trouvez des reliques et des objets légendaires.')));
   const eq = $('#char-equipment');
   eq.innerHTML = '';
-  for (const type of ['weapon', 'armor', 'relic']) {
+  for (const type of EQUIP_TYPES) {
     const id = ch.equipment[type];
     const it = id ? item(id) : null;
-    eq.append(h('div', { class: 'eslot' },
-      h('small', {}, SLOT_NAME[type]),
-      it ? h('div', { class: `r-${it.rarity} with-img` }, itemImg(it, 40), it.name) : h('div', { class: 'hint' }, 'Vide'),
-      it ? h('div', { class: 'hint' }, itemLabel(it)) : null,
+    eq.append(h('div', { class: 'eslot', title: it ? itemLabel(it) : '' },
+      h('small', {}, `${TYPE_ICON[type] ?? ''} ${SLOT_NAME[type]}`),
+      it ? h('div', { class: `r-${it.rarity} with-img` }, itemImg(it, 36), it.name) : h('div', { class: 'hint' }, 'Vide'),
+      it ? affinityTag(it, cls) : null,
       it ? h('button', { class: 'link', onclick: () => doAction('POST', '/api/inventory/unequip', { cls, type }) }, 'Retirer') : null));
   }
+  renderDon(cls, ch);
+  renderBackpack();
   renderPaths(cls, ch);
   renderEnchant(cls, ch);
   renderMastery(cls, ch);
@@ -267,12 +274,54 @@ function renderCharacter() {
     det.append(h('div', { class: `r-${it.rarity} with-img` }, itemImg(it, 48), h('b', {}, it.name), ` — ${state.data.items.rarities[it.rarity].name}${it.class ? ` · ${state.data.classes[it.class].name}` : ''}`),
       h('div', { class: 'hint' }, itemLabel(it)),
       h('div', { class: 'row' },
-        ['weapon', 'armor', 'relic'].includes(it.type) ? h('button', { class: 'primary', disabled: (it.type !== 'relic' && it.class !== cls) || (it.minLevel ?? 1) > ch.level, title: (it.minLevel ?? 1) > ch.level ? `Niveau ${it.minLevel} requis` : '', onclick: () => doAction('POST', '/api/inventory/equip', { cls, slotIndex: selectedSlot }) }, `Équiper (${state.data.classes[cls].name})`) : null,
+        EQUIP_TYPES.includes(it.type) ? h('button', { class: 'primary', disabled: (it.minLevel ?? 1) > ch.level, title: (it.minLevel ?? 1) > ch.level ? `Niveau ${it.minLevel} requis` : '', onclick: () => doAction('POST', '/api/inventory/equip', { cls, slotIndex: selectedSlot }) }, `Équiper (${state.data.classes[cls].name})`) : null,
+        EQUIP_TYPES.includes(it.type) ? affinityTag(it, cls) : null,
         h('button', { onclick: () => doAction('POST', '/api/merchant/sell', { slotIndex: selectedSlot, qty: 1 }) }, `Vendre (${sellValue(it)} or)`),
         h('button', { class: 'link', onclick: () => doAction('POST', '/api/inventory/discard', { slotIndex: selectedSlot, qty: slot.qty }) }, 'Jeter')));
   } else {
     det.append(h('p', { class: 'hint' }, 'Sélectionnez un objet.'));
   }
+}
+
+/** Don : passif unique, renforcé par la résonance ; relance avec une Pierre du destin. */
+function renderDon(cls, ch) {
+  const root = $('#char-don');
+  if (!root) return;
+  root.innerHTML = '';
+  const stone = state.data.rules.dons?.rerollItem;
+  const n = state.me.inventory.filter((s) => s.itemId === stone).reduce((a, s) => a + s.qty, 0);
+  root.append(donCard(ch.don, h('div', { class: 'row' },
+    h('button', {
+      disabled: n < 1,
+      title: n < 1 ? `Il faut une ${item(stone)?.name ?? 'Pierre du destin'} (butin rare des boss)` : 'Nouveau don au hasard (la résonance est conservée)',
+      onclick: async () => {
+        if (!window.confirm(`Relancer le don de ce personnage ? Une ${item(stone).name} sera consommée.`)) return;
+        try {
+          const r = await api('POST', '/api/character/don/reroll', { cls });
+          toast(`Nouveau don : ${r.profile.characters[cls].don?.name ?? ''}`, 'ok');
+          await refreshMe();
+        } catch (err) { toast(err.message, 'err'); }
+      },
+    }, `✧ Relancer (${n} × ${item(stone)?.name ?? 'Pierre du destin'})`))));
+}
+
+/** Sac de donjon : nombre d'objets d'équipement rapportables par expédition ; amélioration payante. */
+function renderBackpack() {
+  const root = $('#char-backpack');
+  if (!root) return;
+  root.innerHTML = '';
+  const B = state.me.backpack;
+  if (!B) return;
+  const inv = (id) => state.me.inventory.filter((s) => s.itemId === id).reduce((a, s) => a + s.qty, 0);
+  const cost = B.next;
+  const ok = cost && state.me.gold >= cost.gold && Object.entries(cost).every(([id, q]) => id === 'gold' || inv(id) >= q);
+  root.append(h('div', { class: 'row wrap' },
+    h('span', { class: 'tier-badge' }, `🎒 Niveau ${B.level}/${B.maxLevel} · ${B.capacity} objets par donjon`),
+    cost ? h('span', { class: 'cost' }, Object.entries(cost).map(([id, q]) => (id === 'gold'
+      ? h('span', { class: state.me.gold >= q ? '' : 'down' }, `${q} or`)
+      : h('span', { class: inv(id) >= q ? '' : 'down' }, itemImg(id, 16), `${q} × ${item(id).name}`)))) : h('span', { class: 'gold' }, 'Sac au maximum'),
+    cost ? h('button', { class: 'primary', disabled: !ok, onclick: () => doAction('POST', '/api/backpack/upgrade', {}) }, 'Agrandir le sac') : null),
+  h('p', { class: 'hint' }, 'Pendant un donjon, seul l\'équipement qui tient dans le sac est rapporté ; un objet trouvé sac plein est perdu (abandonnez-en un depuis l\'inventaire de jeu).'));
 }
 
 /** Voies d'évolution : un choix à l'Éveil (niv. 8), un autre à l'Ascension (niv. 15). */
@@ -304,7 +353,8 @@ function renderEnchant(cls, ch) {
   const E = state.data.rules.enchant;
   if (!E) return;
   const inv = (id) => state.me.inventory.filter((s) => s.itemId === id).reduce((a, s) => a + s.qty, 0);
-  for (const slot of ['weapon', 'armor', 'relic']) {
+  for (const slot of EQUIP_TYPES) {
+    if (!E.perLevel[slot]) continue;
     const lvl = ch.enchant?.[slot] ?? 0;
     const fails = ch.enchantFails?.[slot] ?? 0;
     const next = lvl + 1;
@@ -474,7 +524,8 @@ function rarityName(r) { return state.data.items.rarities[r].name; }
 function renderForge() {
   if (!state.me) return;
   const inv = state.me.inventory;
-  forgeSel = forgeSel.filter((i) => inv[i] && ['weapon', 'armor'].includes(item(inv[i].itemId).type));
+  const FUSE = state.data.rules.crafting.types ?? ['weapon', 'armor'];
+  forgeSel = forgeSel.filter((i) => inv[i] && FUSE.includes(item(inv[i].itemId).type));
   const crafting = state.data.rules.crafting;
   const order = state.data.items.rarityOrder;
   // recettes
@@ -497,7 +548,7 @@ function renderForge() {
   const groups = new Map();
   inv.forEach((s, i) => {
     const it = item(s.itemId);
-    if (!['weapon', 'armor'].includes(it.type) || !crafting.costs[it.rarity]) return;
+    if (!FUSE.includes(it.type) || !crafting.costs[it.rarity]) return;
     const k = `${it.class}|${it.type}|${it.rarity}`;
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(i);
@@ -509,14 +560,14 @@ function renderForge() {
   for (const g of ready) {
     const it = item(inv[g[0]].itemId);
     sug.append(h('button', { class: `suggest r-${it.rarity}`, onclick: () => { forgeSel = g.slice(0, crafting.fuseCount); renderForge(); } },
-      itemImg(it, 24), `${g.length} × ${state.data.classes[it.class].name} · ${it.type === 'weapon' ? 'arme' : 'armure'} ${rarityName(it.rarity).toLowerCase()}`));
+      itemImg(it, 24), `${g.length} × ${state.data.classes[it.class].name} · ${SLOT_NAME[it.type]?.toLowerCase() ?? it.type} ${rarityName(it.rarity).toLowerCase()}`));
   }
   // sélection dans l'inventaire
   const grid = $('#forge-inventory');
   grid.innerHTML = '';
   inv.forEach((s, i) => {
     const it = item(s.itemId);
-    const ok = ['weapon', 'armor'].includes(it.type);
+    const ok = FUSE.includes(it.type);
     grid.append(h('div', {
       class: `slot r-${it.rarity} ${forgeSel.includes(i) ? 'sel' : ''} ${ok ? '' : 'disabled'}`, title: `${it.name} — ${itemLabel(it)}`,
       onclick: () => {
@@ -720,6 +771,66 @@ function renderLobby(switchScreen = true) {
   renderDifficulty(leader);
   $('#btn-launch').hidden = !leader;
   $('#btn-launch').disabled = !party.members.every((m) => m.ready);
+  renderTrade();
+}
+
+/** Échange d'objets entre deux membres du salon (offres, validation des deux côtés). */
+function renderTrade() {
+  const root = $('#lobby-trade');
+  if (!root || !party || !state.me) return;
+  root.innerHTML = '';
+  const me = state.me.id;
+  const name = (pid) => party.members.find((m) => m.playerId === pid)?.pseudo ?? '?';
+  const others = party.members.filter((m) => m.playerId !== me);
+  const act = async (ev, payload) => { try { await emit(ev, payload); } catch (err) { toast(err.message, 'err'); } };
+  if (!trade) {
+    if (!others.length) { root.append(h('p', { class: 'hint' }, 'Invitez un joueur dans le salon pour échanger.')); return; }
+    root.append(h('div', { class: 'row wrap' }, others.map((m) => h('button', { onclick: () => act('trade:open', { with: m.playerId }) }, `⇄ Échanger avec ${m.pseudo}`))));
+    return;
+  }
+  if (trade.a !== me && trade.b !== me) {
+    root.append(h('p', { class: 'hint' }, `Échange en cours entre ${name(trade.a)} et ${name(trade.b)}…`));
+    return;
+  }
+  const other = trade.a === me ? trade.b : trade.a;
+  const mine = trade.offers[me] ?? { items: [], gold: 0 };
+  const theirs = trade.offers[other] ?? { items: [], gold: 0 };
+  const send = (items, gold) => act('trade:offer', { items, gold });
+  const offerList = (o, editable) => h('div', { class: 'stock' },
+    o.items.length ? o.items.map((e) => {
+      const it = item(e.itemId);
+      return h('div', { class: 'line' }, itemImg(it, 22), h('span', { class: `name r-${it.rarity}` }, `${it.name}${e.qty > 1 ? ` ×${e.qty}` : ''}`),
+        editable ? h('button', { class: 'link', onclick: () => send(mine.items.filter((x) => x.itemId !== e.itemId), mine.gold) }, 'Retirer') : null);
+    }) : h('p', { class: 'hint' }, 'Aucun objet'),
+    h('div', { class: 'gold' }, `${o.gold ?? 0} or`));
+  // inventaire : objets proposables (les uniques sont liés au compte)
+  const counts = new Map();
+  for (const sl of state.me.inventory) counts.set(sl.itemId, (counts.get(sl.itemId) ?? 0) + sl.qty);
+  const offered = new Map(mine.items.map((e) => [e.itemId, e.qty]));
+  const pick = h('div', { class: 'inventory small' });
+  for (const [id, q] of counts) {
+    const it = item(id);
+    const left = q - (offered.get(id) ?? 0);
+    pick.append(h('div', {
+      class: `slot r-${it.rarity} ${it.unique || left <= 0 ? 'disabled' : ''}`,
+      title: it.unique ? `${it.name} — lié au compte` : `${it.name} — cliquer pour proposer`,
+      onclick: () => {
+        if (it.unique || left <= 0 || mine.items.length >= 8 && !offered.has(id)) return;
+        const items = offered.has(id) ? mine.items.map((e) => (e.itemId === id ? { ...e, qty: e.qty + 1 } : e)) : [...mine.items, { itemId: id, qty: 1 }];
+        send(items, mine.gold);
+      },
+    }, itemImg(it, 28), left > 1 ? h('span', { class: 'qty' }, left) : null));
+  }
+  const goldIn = h('input', { type: 'number', min: 0, max: state.me.gold, value: mine.gold ?? 0, style: 'width:110px' });
+  root.append(
+    h('div', { class: 'trade-grid' },
+      h('div', { class: `trade-side ${trade.ready[me] ? 'ready' : ''}` }, h('b', {}, `Vous donnez ${trade.ready[me] ? '✔' : ''}`), offerList(mine, true),
+        h('div', { class: 'row' }, h('label', {}, 'Or ', goldIn), h('button', { onclick: () => send(mine.items, Math.max(0, Math.min(state.me.gold, Math.floor(Number(goldIn.value) || 0)))) }, 'Proposer'))),
+      h('div', { class: `trade-side ${trade.ready[other] ? 'ready' : ''}` }, h('b', {}, `${name(other)} donne ${trade.ready[other] ? '✔' : ''}`), offerList(theirs, false))),
+    h('div', { class: 'row' },
+      h('button', { class: 'primary', onclick: () => act('trade:ready', { ready: !trade.ready[me] }) }, trade.ready[me] ? 'Annuler ma validation' : 'Valider l\'échange'),
+      h('button', { class: 'link', onclick: () => act('trade:cancel') }, 'Annuler l\'échange')),
+    h('small', { class: 'hint' }, 'Cliquez sur un objet de votre inventaire pour l\'ajouter :'), pick);
 }
 
 /** Palier du donjon (progression longue) et nombre de salles selon la taille du groupe. */
@@ -742,7 +853,7 @@ function renderTier(leader) {
     h('p', { class: 'hint' },
       `Palier ${cur} : PV des monstres ${pct(T.hpPerTier * (cur - 1))}, dégâts ${pct(T.attackPerTier * (cur - 1))}, XP et or ${pct(T.rewardPerTier * (cur - 1))}, butin ${pct(T.lootPerTier * (cur - 1))}. `,
       `Votre palier maximal : ${max} (battez le boss d'un palier pour débloquer le suivant ; le groupe est limité par son membre le moins avancé). `,
-      n > 1 ? 'En groupe : donjon plus long, plus d\'élites, boss plus rares et meilleur butin.' : 'En solo : donjon court, idéal pour farmer.'));
+      n > 1 ? 'En groupe : donjon plus long, plus d\'élites, boss plus rares et meilleur butin.' : 'En solo : moins de salles, idéal pour farmer à son rythme.'));
 }
 
 function renderDifficulty(leader) {

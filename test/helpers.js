@@ -24,6 +24,27 @@ export function makeSim({ n = 1, level = 1, seed = 42, bal = balance, classes, d
   return new GameSimulation({ gameId: 'test', seed, players: makePlayers(n, level, classes), data, balance: bal, difficulty });
 }
 
+/**
+ * Termine la salle en cours, étages compris : tue les monstres, descend chaque escalier,
+ * jusqu'à l'ouverture des portails (ou la fin de partie). Renvoie les événements émis.
+ */
+export function clearAll(sim) {
+  const events = [];
+  for (let guard = 0; guard < 10 && !sim.ended; guard++) {
+    for (const e of sim.enemies) e.hp = 0;
+    if (sim.boss) sim.boss.hp = 0;
+    events.push(...sim.step());
+    if (sim.phase !== 'stairs') break;
+    const st = sim.room.stairs;
+    const floor = sim.floor;
+    for (let k = 0; k < 40 && sim.floor === floor && !sim.ended; k++) {
+      for (const p of sim.players) if (p.alive && !p.removed) { p.x = st.x; p.y = st.y; }
+      events.push(...sim.step());
+    }
+  }
+  return events;
+}
+
 /** Place le joueur devant un portail et attend le vote (1 s) : renvoie les événements émis. */
 export function enterDoor(sim, i = 0, player = sim.players[0]) {
   const idx = sim.roomIndex;

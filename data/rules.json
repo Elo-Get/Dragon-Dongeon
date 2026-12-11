@@ -4,7 +4,7 @@
     "minDamage": 1
   },
   "progression": {
-    "maxLevel": 60,
+    "maxLevel": 100,
     "xpCoefficient": 100,
     "roomBonusXp": 50,
     "ultimateLevels": [
@@ -23,7 +23,11 @@
     ],
     "lateFrom": 20,
     "lateCoefficient": 4000,
-    "lateExponent": 1.5
+    "lateExponent": 1.5,
+    "endFrom": 60,
+    "endCoefficient": 6160,
+    "endExponent": 2.2,
+    "endLinear": 38000
   },
   "player": {
     "speed": 4,
@@ -56,21 +60,21 @@
     "doorHoldSeconds": 1
   },
   "dungeon": {
-    "rooms": 4,
+    "rooms": 6,
     "tileSize": 32,
     "room": {
       "width": [
-        30,
-        42
+        32,
+        46
       ],
       "height": [
-        20,
-        28
+        22,
+        30
       ]
     },
     "bossRoom": {
-      "width": 38,
-      "height": 26
+      "width": 42,
+      "height": 30
     },
     "obstacles": {
       "perArea": [
@@ -83,15 +87,63 @@
     "safeZoneWidth": 4,
     "vision": 8,
     "roomsByParty": {
-      "1": 3,
-      "2": 4,
-      "3": 5,
-      "4": 6
+      "1": 6,
+      "2": 7,
+      "3": 8,
+      "4": 9
+    },
+    "floors": {
+      "chance": {
+        "E": 0.12,
+        "D": 0.18,
+        "C": 0.24,
+        "B": 0.3,
+        "A": 0.35,
+        "S": 0.4
+      },
+      "deep": 0.3,
+      "max": 3,
+      "lootMult": 1.3,
+      "holdSeconds": 1,
+      "waitSeconds": 20
+    },
+    "shapes": {
+      "weights": {
+        "rect": 2,
+        "L": 2,
+        "croix": 2,
+        "ovale": 2,
+        "caverne": 3,
+        "anneau": 2,
+        "octogone": 2,
+        "couloirs": 2,
+        "losange": 1
+      },
+      "boss": {
+        "octogone": 3,
+        "ovale": 2,
+        "anneau": 1,
+        "rect": 1
+      },
+      "names": {
+        "rect": "Salle",
+        "L": "Coude",
+        "croix": "Carrefour",
+        "ovale": "Rotonde",
+        "caverne": "Caverne",
+        "anneau": "Fosse annulaire",
+        "octogone": "Arène octogonale",
+        "couloirs": "Galeries",
+        "losange": "Losange"
+      }
+    },
+    "decor": {
+      "perArea": 0.03
     }
   },
   "loot": {
-    "perRoom": 2,
-    "boss": 3,
+    "perRoom": 1,
+    "boss": 2,
     "bossMinRarity": "rare",
     "consumableSplit": {
       "potion-soin": 0.5,
@@ -109,12 +161,13 @@
           3,
           4
         ],
-        "coeur-gardien": 0.5
+        "coeur-gardien": 0.5,
+        "pierre-destin": 0.03
       }
     },
     "relicChance": {
-      "salle": 0.02,
-      "elite": 0.12
+      "salle": 0.008,
+      "elite": 0.08
     },
     "tierMaterials": {
       "pierre-eveil": {
@@ -126,7 +179,12 @@
         ],
         "perTier": 0.02
       }
-    }
+    },
+    "itemChance": {
+      "salle": 0.3,
+      "boss": 1
+    },
+    "offClassChance": 0.15
   },
   "crafting": {
     "fuseCount": 3,
@@ -148,21 +206,30 @@
         "eclat-braise": 10,
         "coeur-gardien": 1
       }
-    }
+    },
+    "types": [
+      "weapon",
+      "offhand",
+      "helmet",
+      "armor",
+      "legs"
+    ]
   },
   "inventory": {
-    "slots": 30,
+    "slots": 48,
     "stackMax": 10
   },
   "economy": {
     "sellRatio": 0.4,
     "merchantRarities": [
-      "commun",
-      "rare"
+      "commun"
     ],
     "merchantTypes": [
       "weapon",
+      "offhand",
+      "helmet",
       "armor",
+      "legs",
       "consumable"
     ]
   },
@@ -208,6 +275,15 @@
       "necromancien": {
         "weapon": "grimoire-os",
         "armor": "linceul"
+      },
+      "elementaliste": {
+        "weapon": "baguette-de-cuivre",
+        "armor": "tunique-de-cuivre"
+      },
+      "gardien": {
+        "weapon": "masse-d-armes",
+        "armor": "harnois-de-garde",
+        "offhand": "pavois-de-chene"
       }
     }
   },
@@ -404,7 +480,7 @@
           10,
           30
         ],
-        "item": 0.35,
+        "item": 0.18,
         "rare": 1,
         "relic": 0
       },
@@ -422,9 +498,9 @@
           30,
           70
         ],
-        "item": 0.7,
+        "item": 0.4,
         "rare": 2,
-        "relic": 0.06
+        "relic": 0.03
       },
       "or": {
         "name": "Coffre d'or",
@@ -440,9 +516,9 @@
           80,
           180
         ],
-        "item": 1,
+        "item": 0.75,
         "rare": 4,
-        "relic": 0.25,
+        "relic": 0.15,
         "minRarity": "rare"
       },
       "systeme": {
@@ -503,7 +579,8 @@
         "relic": 0.6,
         "minRarity": "epique",
         "relicMin": "epique",
-        "unique": 0.45
+        "unique": 0.45,
+        "destin": 0.08
       }
     }
   },
@@ -515,7 +592,15 @@
       "lifesteal": 0.35,
       "atkSpeed": 0.5,
       "speed": 0.4,
-      "burn": 0.6
+      "burn": 0.6,
+      "lone": 0.6,
+      "pack": 0.25,
+      "lowHpDef": 0.7,
+      "echo": 0.4,
+      "flight": 0.5,
+      "lootQuality": 1.5,
+      "allyRegen": 0.04,
+      "momentum": 0.15
     },
     "critBase": 1.5,
     "burnDuration": 3,
@@ -543,10 +628,26 @@
       "summon": "Ombres invoquées",
       "summonDmg": "Dégâts des ombres",
       "shieldOnRoom": "Bouclier en début de salle",
-      "uniqueDrop": "Chance d'objet unique"
+      "uniqueDrop": "Chance d'objet unique",
+      "lone": "Loup solitaire (seul)",
+      "pack": "Meute (par allié proche)",
+      "lowHpAtk": "Attaque sous 50 % PV",
+      "lowHpDef": "Réduction des dégâts sous 35 % PV",
+      "momentum": "Élan par élimination",
+      "firstStrike": "Dégâts contre ennemis indemnes",
+      "potionPower": "Efficacité des potions",
+      "noPotion": "Potions sans effet",
+      "allyRegen": "Soin des alliés proches / s",
+      "lootQuality": "Qualité du butin",
+      "flight": "Envol (vitesse, ignore les ralentissements)",
+      "echo": "Écho (recharge instantanée)",
+      "eliteDmg": "Dégâts aux élites",
+      "backpack": "Emplacements de sac"
     },
     "flat": [
-      "summon"
+      "summon",
+      "backpack",
+      "noPotion"
     ],
     "respecCost": 300
   },
@@ -649,14 +750,14 @@
     "mysteryPerPlayer": 0.02
   },
   "tiers": {
-    "max": 50,
-    "hpPerTier": 0.3,
-    "attackPerTier": 0.16,
-    "rewardPerTier": 0.22,
-    "lootPerTier": 0.06,
+    "max": 100,
+    "hpPerTier": 0.2,
+    "attackPerTier": 0.11,
+    "rewardPerTier": 0.12,
+    "lootPerTier": 0.03,
     "recommendedLevel": {
       "base": 1,
-      "perTier": 2.5
+      "perTier": 1
     }
   },
   "mastery": {
@@ -759,6 +860,38 @@
           "xp": 0.02
         },
         "max": 10
+      },
+      {
+        "id": "tueurElites",
+        "name": "Chasseur d'élites",
+        "mods": {
+          "eliteDmg": 0.025
+        },
+        "max": 10
+      },
+      {
+        "id": "prospecteur",
+        "name": "Prospecteur",
+        "mods": {
+          "lootQuality": 0.015
+        },
+        "max": 10
+      },
+      {
+        "id": "alchimie",
+        "name": "Alchimie",
+        "mods": {
+          "potionPower": 0.04
+        },
+        "max": 10
+      },
+      {
+        "id": "echo",
+        "name": "Résonance",
+        "mods": {
+          "echo": 0.006
+        },
+        "max": 10
       }
     ]
   },
@@ -800,6 +933,18 @@
       "relic": {
         "cdr": 0.004,
         "crit": 0.004
+      },
+      "offhand": {
+        "atk": 0.008,
+        "def": 0.008
+      },
+      "helmet": {
+        "hp": 0.01,
+        "cdr": 0.002
+      },
+      "legs": {
+        "def": 0.012,
+        "speed": 0.002
       }
     },
     "milestones": {
@@ -839,6 +984,42 @@
           "cdr": 0.05,
           "atkSpeed": 0.08
         }
+      },
+      "offhand": {
+        "5": {
+          "crit": 0.02
+        },
+        "10": {
+          "cdr": 0.04
+        },
+        "15": {
+          "atk": 0.06,
+          "def": 0.06
+        }
+      },
+      "helmet": {
+        "5": {
+          "xp": 0.04
+        },
+        "10": {
+          "crit": 0.04
+        },
+        "15": {
+          "cdr": 0.05,
+          "hp": 0.05
+        }
+      },
+      "legs": {
+        "5": {
+          "dodge": 0.02
+        },
+        "10": {
+          "speed": 0.04
+        },
+        "15": {
+          "def": 0.1,
+          "dodge": 0.04
+        }
       }
     }
   },
@@ -872,5 +1053,547 @@
         "elites": 4
       }
     }
+  },
+  "ai": {
+    "iqByRank": {
+      "E": 0,
+      "D": 1,
+      "C": 1,
+      "B": 2,
+      "A": 3,
+      "S": 3
+    },
+    "tierStep": 15,
+    "max": 3,
+    "names": [
+      "Instinct",
+      "Tactique",
+      "Rusé",
+      "Stratège"
+    ],
+    "dodgeCooldown": 1.4,
+    "dodgeChance": [
+      0,
+      0,
+      0.35,
+      0.55
+    ]
+  },
+  "backpack": {
+    "base": 4,
+    "perLevel": 1,
+    "maxLevel": 10,
+    "cost": {
+      "goldBase": 400,
+      "goldExponent": 1.6,
+      "braisePerLevel": 3,
+      "stoneFrom": 4,
+      "stonePerLevel": 1
+    }
+  },
+  "affinity": {
+    "families": {
+      "martial": [
+        "guerrier",
+        "gardien"
+      ],
+      "arcane": [
+        "mage",
+        "elementaliste",
+        "necromancien"
+      ],
+      "agile": [
+        "archer",
+        "assassin"
+      ]
+    },
+    "same": 1,
+    "family": 0.85,
+    "other": 0.6,
+    "domains": {
+      "guerrier": {
+        "name": "Martial",
+        "mods": {
+          "hp": 0.03
+        }
+      },
+      "gardien": {
+        "name": "Protection",
+        "mods": {
+          "def": 0.05
+        }
+      },
+      "mage": {
+        "name": "Magie",
+        "mods": {
+          "cdr": 0.03
+        }
+      },
+      "elementaliste": {
+        "name": "Élémentaire",
+        "mods": {
+          "crit": 0.02,
+          "burn": 0.03
+        }
+      },
+      "archer": {
+        "name": "Tir",
+        "mods": {
+          "crit": 0.03
+        }
+      },
+      "assassin": {
+        "name": "Ombre",
+        "mods": {
+          "atkSpeed": 0.04
+        }
+      },
+      "necromancien": {
+        "name": "Nécromancie",
+        "mods": {
+          "lifesteal": 0.02
+        }
+      }
+    },
+    "weaponSkills": {
+      "guerrier": {
+        "id": "frappeSismique",
+        "slot": "x",
+        "name": "Frappe sismique",
+        "icon": "🪨",
+        "desc": "Compétence d'arme martiale : large frappe devant soi.",
+        "type": "arc",
+        "range": 2.6,
+        "arc": 150,
+        "maxRank": 5,
+        "cooldown": [
+          12,
+          11,
+          10,
+          9,
+          8
+        ],
+        "multiplier": [
+          1.2,
+          1.43,
+          1.65,
+          1.88,
+          2.1
+        ]
+      },
+      "gardien": {
+        "id": "defi",
+        "slot": "x",
+        "name": "Cri de défi",
+        "icon": "📢",
+        "desc": "Compétence d'arme de protection : provoque les ennemis proches.",
+        "type": "taunt",
+        "radius": 4.5,
+        "maxRank": 5,
+        "cooldown": [
+          18,
+          16.75,
+          15.5,
+          14.25,
+          13
+        ],
+        "duration": [
+          2,
+          2.38,
+          2.75,
+          3.13,
+          3.5
+        ],
+        "reduction": [
+          0.12,
+          0.16,
+          0.2,
+          0.24,
+          0.28
+        ]
+      },
+      "mage": {
+        "id": "traitArcanique",
+        "slot": "x",
+        "name": "Trait arcanique",
+        "icon": "🔮",
+        "desc": "Compétence d'arme magique : projectile qui explose.",
+        "type": "explosive",
+        "range": 7,
+        "radius": 1.6,
+        "speed": 11,
+        "maxRank": 5,
+        "cooldown": [
+          9,
+          8.25,
+          7.5,
+          6.75,
+          6
+        ],
+        "multiplier": [
+          1.1,
+          1.33,
+          1.55,
+          1.78,
+          2
+        ]
+      },
+      "elementaliste": {
+        "id": "arcElectrique",
+        "slot": "x",
+        "name": "Arc électrique",
+        "icon": "⚡",
+        "desc": "Compétence d'arme élémentaire : éclair qui rebondit.",
+        "type": "chain",
+        "range": 6.5,
+        "jumpRange": 3.4,
+        "maxRank": 5,
+        "cooldown": [
+          9,
+          8.25,
+          7.5,
+          6.75,
+          6
+        ],
+        "multiplier": [
+          0.9,
+          1.08,
+          1.25,
+          1.43,
+          1.6
+        ],
+        "jumps": [
+          1,
+          2,
+          2,
+          3,
+          3
+        ]
+      },
+      "archer": {
+        "id": "tirPercant",
+        "slot": "x",
+        "name": "Tir perçant",
+        "icon": "🏹",
+        "desc": "Compétence d'arme de tir : flèche qui traverse.",
+        "type": "piercing",
+        "speed": 16,
+        "range": 9,
+        "maxRank": 5,
+        "cooldown": [
+          8,
+          7.25,
+          6.5,
+          5.75,
+          5
+        ],
+        "multiplier": [
+          1.2,
+          1.4,
+          1.6,
+          1.8,
+          2
+        ]
+      },
+      "assassin": {
+        "id": "pasFurtif",
+        "slot": "x",
+        "name": "Pas furtif",
+        "icon": "💨",
+        "desc": "Compétence d'arme de l'ombre : bond qui lacère au passage.",
+        "type": "dash",
+        "range": 4.5,
+        "speed": 22,
+        "hitRadius": 0.9,
+        "maxRank": 5,
+        "cooldown": [
+          10,
+          9,
+          8,
+          7,
+          6
+        ],
+        "multiplier": [
+          1,
+          1.2,
+          1.4,
+          1.6,
+          1.8
+        ],
+        "stun": [
+          0.2,
+          0.28,
+          0.35,
+          0.43,
+          0.5
+        ]
+      },
+      "necromancien": {
+        "id": "siphonAme",
+        "slot": "x",
+        "name": "Siphon d'âme",
+        "icon": "💀",
+        "desc": "Compétence d'arme nécromantique : draine la vie autour de soi.",
+        "type": "drain",
+        "radius": 2.6,
+        "lifesteal": 0.25,
+        "maxRank": 5,
+        "cooldown": [
+          12,
+          11,
+          10,
+          9,
+          8
+        ],
+        "multiplier": [
+          0.8,
+          0.95,
+          1.1,
+          1.25,
+          1.4
+        ]
+      }
+    }
+  },
+  "dons": {
+    "rarityWeights": {
+      "commun": 60,
+      "rare": 30,
+      "legendaire": 10
+    },
+    "perRank": 0.15,
+    "maxRank": 10,
+    "resonance": {
+      "room": 1,
+      "floor": 1,
+      "boss": 5,
+      "mystery": 3,
+      "base": 20,
+      "exponent": 2.4
+    },
+    "rerollItem": "pierre-destin",
+    "list": [
+      {
+        "id": "loupSolitaire",
+        "name": "Loup solitaire",
+        "rarity": "commun",
+        "mods": {
+          "lone": 0.15
+        },
+        "desc": "Plus fort quand aucun allié n'est à moins de 7 cases.",
+        "strat": "Jouez seul ou éloignez-vous du groupe."
+      },
+      {
+        "id": "coeurMeute",
+        "name": "Cœur de meute",
+        "rarity": "commun",
+        "mods": {
+          "pack": 0.06
+        },
+        "desc": "Attaque accrue pour chaque allié proche (3 au maximum).",
+        "strat": "Restez groupés."
+      },
+      {
+        "id": "canonVerre",
+        "name": "Canon de verre",
+        "rarity": "commun",
+        "mods": {
+          "atk": 0.18,
+          "hp": -0.12
+        },
+        "desc": "Frappe très fort, mais fragile.",
+        "strat": "Gardez vos distances."
+      },
+      {
+        "id": "peauPierre",
+        "name": "Peau de pierre",
+        "rarity": "commun",
+        "mods": {
+          "def": 0.2,
+          "hp": 0.08,
+          "speed": -0.06
+        },
+        "desc": "Robuste mais plus lent.",
+        "strat": "Encaissez au lieu d'esquiver."
+      },
+      {
+        "id": "eruditSysteme",
+        "name": "Érudit du Système",
+        "rarity": "commun",
+        "mods": {
+          "xp": 0.15,
+          "cdr": 0.04
+        },
+        "desc": "Apprend plus vite.",
+        "strat": "Enchaînez les donjons."
+      },
+      {
+        "id": "mainOr",
+        "name": "Main d'or",
+        "rarity": "commun",
+        "mods": {
+          "gold": 0.25,
+          "lootQuality": 0.08
+        },
+        "desc": "Plus d'or et un butin légèrement meilleur.",
+        "strat": "Ouvrez tous les coffres."
+      },
+      {
+        "id": "alchimiste",
+        "name": "Alchimiste",
+        "rarity": "commun",
+        "mods": {
+          "potionPower": 0.5,
+          "regen": 0.004
+        },
+        "desc": "Potions bien plus efficaces.",
+        "strat": "Gardez des potions sur vous."
+      },
+      {
+        "id": "collectionneur",
+        "name": "Collectionneur",
+        "rarity": "commun",
+        "mods": {
+          "backpack": 2,
+          "lootQuality": 0.04
+        },
+        "desc": "Sac de donjon plus grand.",
+        "strat": "Ramassez tout."
+      },
+      {
+        "id": "berserk",
+        "name": "Berserk",
+        "rarity": "rare",
+        "mods": {
+          "lowHpAtk": 0.35,
+          "lifesteal": 0.03
+        },
+        "desc": "Sous 50 % de PV, l'attaque explose.",
+        "strat": "Jouez au bord du gouffre."
+      },
+      {
+        "id": "dernierRempart",
+        "name": "Dernier rempart",
+        "rarity": "rare",
+        "mods": {
+          "lowHpDef": 0.4,
+          "shieldOnRoom": 0.1
+        },
+        "desc": "Sous 35 % de PV, les dégâts subis chutent.",
+        "strat": "Ne fuyez pas trop tôt."
+      },
+      {
+        "id": "elan",
+        "name": "Élan du chasseur",
+        "rarity": "rare",
+        "mods": {
+          "momentum": 0.05,
+          "speed": 0.03
+        },
+        "desc": "Chaque élimination donne de l'élan (5 cumuls, 4 s).",
+        "strat": "Enchaînez les éliminations."
+      },
+      {
+        "id": "premierSang",
+        "name": "Premier sang",
+        "rarity": "rare",
+        "mods": {
+          "firstStrike": 0.6,
+          "crit": 0.04
+        },
+        "desc": "Dégâts accrus contre les ennemis indemnes.",
+        "strat": "Ouvrez les combats."
+      },
+      {
+        "id": "pyromane",
+        "name": "Pyromane",
+        "rarity": "rare",
+        "mods": {
+          "burn": 0.2,
+          "atk": 0.05
+        },
+        "desc": "Vos coups embrasent souvent.",
+        "strat": "Touchez beaucoup d'ennemis."
+      },
+      {
+        "id": "herisson",
+        "name": "Hérisson",
+        "rarity": "rare",
+        "mods": {
+          "thorns": 0.35,
+          "def": 0.08
+        },
+        "desc": "Renvoie une part des coups reçus.",
+        "strat": "Laissez-les venir."
+      },
+      {
+        "id": "gardienSiens",
+        "name": "Gardien des siens",
+        "rarity": "rare",
+        "mods": {
+          "allyRegen": 0.01,
+          "hp": 0.08
+        },
+        "desc": "Soigne en continu les alliés proches.",
+        "strat": "Restez près du groupe."
+      },
+      {
+        "id": "envol",
+        "name": "Envol",
+        "rarity": "rare",
+        "mods": {
+          "flight": 0.12,
+          "dodge": 0.05
+        },
+        "desc": "Se déplace en volant : plus vite, insensible aux ralentissements.",
+        "strat": "Bougez sans arrêt."
+      },
+      {
+        "id": "vampire",
+        "name": "Vampire",
+        "rarity": "legendaire",
+        "mods": {
+          "lifesteal": 0.12,
+          "onKillHeal": 0.02,
+          "noPotion": 1
+        },
+        "desc": "Vol de vie massif, mais aucune potion ne fait effet.",
+        "strat": "Frappez pour survivre."
+      },
+      {
+        "id": "echoSysteme",
+        "name": "Écho du Système",
+        "rarity": "legendaire",
+        "mods": {
+          "echo": 0.15,
+          "cdr": 0.06
+        },
+        "desc": "Un sort lancé a une chance de se recharger aussitôt.",
+        "strat": "Lancez vos sorts en boucle."
+      },
+      {
+        "id": "tueurRois",
+        "name": "Tueur de rois",
+        "rarity": "legendaire",
+        "mods": {
+          "bossDmg": 0.25,
+          "eliteDmg": 0.25
+        },
+        "desc": "Dégâts accrus contre les élites et les boss.",
+        "strat": "Visez les plus gros."
+      },
+      {
+        "id": "avatarChance",
+        "name": "Avatar de la chance",
+        "rarity": "legendaire",
+        "mods": {
+          "crit": 0.12,
+          "critDmg": 0.4,
+          "lootQuality": 0.15
+        },
+        "desc": "Critiques et butin favorisés par le destin.",
+        "strat": "Tentez votre chance."
+      }
+    ]
   }
 }

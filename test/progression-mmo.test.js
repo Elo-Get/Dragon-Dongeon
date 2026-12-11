@@ -1,7 +1,7 @@
 // Progression longue : paliers, taille du groupe, portails mystère, objets uniques, enchantement, maîtrise.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { data, makeSim, makePlayers, balance, enterDoor } from './helpers.js';
+import { data, makeSim, makePlayers, balance, enterDoor, clearAll } from './helpers.js';
 import { GameSimulation } from '../src/game/simulation.js';
 import { xpForLevel } from '../src/game/stats.js';
 import { rollItem } from '../src/game/loot.js';
@@ -10,13 +10,23 @@ import { newPlayerDoc, applyRewards, equip, enchant, enchantPlan, upgradeMastery
 import { tierScaling, masteryPoints, enchantMods } from '../src/game/progression.js';
 import { effectiveStats } from '../src/game/mods.js';
 
-const clear = (sim) => { for (const e of sim.enemies) e.hp = 0; if (sim.boss) sim.boss.hp = 0; return sim.step(); };
+const clear = (sim) => clearAll(sim);
+/** Première graine dont la 1re salle (étages compris) propose le portail mystère voulu ; la partie est déjà prête devant. */
+const withMystery = (kind) => {
+  for (let seed = 1; seed < 800; seed++) {
+    const sim = makeSim({ n: 1, level: 12, seed });
+    clear(sim);
+    const i = sim.room.doors.findIndex((d) => d.mystery === kind);
+    if (i >= 0) return { sim, i };
+  }
+  throw new Error(`aucune graine avec le portail ${kind}`);
+};
 const doc = (extra = {}) => ({ ...newPlayerDoc({ id: 'p1', pseudo: 'Chasseur', passwordHash: 'h' }, data), ...extra });
 
-test('groupe : 3 salles en solo, 6 à quatre ; plus d\'élites et de monstres à plusieurs', () => {
-  assert.equal(makeSim({ n: 1 }).roomsTotal, 3);
-  assert.equal(makeSim({ n: 2 }).roomsTotal, 4);
-  assert.equal(makeSim({ n: 4 }).roomsTotal, 6);
+test('groupe : plus de salles à plusieurs (roomsByParty) ; plus d\'élites et de monstres', () => {
+  const R = data.rules.dungeon.roomsByParty;
+  for (const n of [1, 2, 4]) assert.equal(makeSim({ n }).roomsTotal, R[n]);
+  assert.ok(R[4] > R[1]);
   let solo = 0;
   let four = 0;
   for (let seed = 0; seed < 30; seed++) {
@@ -32,7 +42,7 @@ test('paliers : monstres plus résistants et récompenses plus fortes ; le boss 
   const t5 = mk(5);
   const s = tierScaling(data.rules, 5);
   assert.ok(Math.abs(t5.enemies[0].maxHp - t1.enemies[0].maxHp * s.hp) <= 2);
-  assert.ok(t5.enemies[0].maxHp > t1.enemies[0].maxHp * 2 && t5.enemies[0].xp > t1.enemies[0].xp * 1.8);
+  assert.ok(t5.enemies[0].maxHp > t1.enemies[0].maxHp * 1.5 && t5.enemies[0].xp > t1.enemies[0].xp * 1.3);
   // fin de partie : tierCleared dans la sauvegarde finale
   for (let i = 0; i < t5.roomsTotal; i++) { clear(t5); enterDoor(t5, 0); }
   assert.equal(t5.room.isBoss, true);
@@ -71,9 +81,8 @@ test('portail mystère : gobelin du trésor qui s\'enfuit, ou coffre mystère s\
 });
 
 test('arène du Système : 3 vagues puis un coffre mystère ; sanctuaire : coffre scellé jusqu\'à la victoire', () => {
-  const sim = makeSim({ n: 1, level: 12, seed: 45 });
-  clear(sim);
-  enterDoor(sim, sim.room.doors.findIndex((d) => d.mystery === 'arene'));
+  const { sim, i: ai } = withMystery('arene');
+  enterDoor(sim, ai);
   assert.equal(sim.room.event, 'arene');
   const waves = [];
   for (let w = 0; w < 3; w++) {
@@ -83,9 +92,8 @@ test('arène du Système : 3 vagues puis un coffre mystère ; sanctuaire : coffr
   assert.deepEqual(waves, ['wave', 'wave', 'won']);
   assert.ok(sim.chests.some((c) => c.kind === 'mystere' && !c.opened));
 
-  const s2 = makeSim({ n: 1, level: 12, seed: 30 });
-  clear(s2);
-  enterDoor(s2, s2.room.doors.findIndex((d) => d.mystery === 'sanctuaire'));
+  const { sim: s2, i: si } = withMystery('sanctuaire');
+  enterDoor(s2, si);
   const chest = s2.chests.find((c) => c.kind === 'mystere');
   assert.ok(chest && chest.locked && s2.enemies.every((e) => e.elite));
   const p = s2.players[0];

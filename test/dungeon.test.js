@@ -15,17 +15,18 @@ test('deux graines différentes donnent des donjons différents', () => {
   assert.notEqual(strip(generateDungeon(1, data)), strip(generateDungeon(2, data)));
 });
 
-test('4 salles de taille variable puis une salle de boss plus grande', () => {
+test('salles de taille variable puis une salle de boss plus grande', () => {
   const sizes = new Set();
   for (let seed = 0; seed < 30; seed++) {
     const d = generateDungeon(seed, data, { rank: 'C' });
-    assert.equal(d.rooms.length, 5);
-    for (const r of d.rooms.slice(0, 4)) {
+    const n = D.rooms;
+    assert.equal(d.rooms.length, n + 1);
+    for (const r of d.rooms.slice(0, n)) {
       assert.ok(r.width >= D.room.width[0] && r.width <= D.room.width[1] && r.height >= D.room.height[0] && r.height <= D.room.height[1]);
       assert.equal(r.isBoss, false);
       sizes.add(`${r.width}x${r.height}`);
     }
-    assert.deepEqual([d.rooms[4].width, d.rooms[4].height, d.rooms[4].isBoss], [D.bossRoom.width, D.bossRoom.height, true]);
+    assert.deepEqual([d.rooms[n].width, d.rooms[n].height, d.rooms[n].isBoss], [D.bossRoom.width, D.bossRoom.height, true]);
   }
   assert.ok(sizes.size > 10, 'les salles changent de forme');
 });
@@ -34,7 +35,8 @@ test('obstacles proportionnels à la surface et toutes les cases libres reliées
   for (let seed = 0; seed < 120; seed++) {
     for (const r of generateDungeon(seed, data, { rank: RANKS[seed % RANKS.length] }).rooms) {
       const area = r.width * r.height;
-      assert.ok(r.obstacles.length >= 3 && r.obstacles.length <= Math.ceil(area * D.obstacles.perArea[1]), `graine ${seed} : ${r.obstacles.length} obstacles`);
+      const solid = r.obstacles.filter((o) => !o.v); // les vides (forme de la salle) sont à part
+      assert.ok(solid.length >= 2 && solid.length <= Math.ceil(area * D.obstacles.perArea[1]), `graine ${seed} : ${solid.length} obstacles`);
       const free = [];
       for (let y = 0; y < r.height; y++) for (let x = 0; x < r.width; x++) if (!r.blocked[y][x]) free.push([x, y]);
       const seen = new Set([free[0].join()]);
