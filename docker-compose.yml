@@ -41,6 +41,7 @@ services:
     restart: unless-stopped
     environment: &env
       INSTANCE_ID: app1
+      APP_VERSION: ${APP_VERSION:-dev}
       MONGO_URL: mongodb://mongo:27017/?replicaSet=rs0&directConnection=true
       MONGO_DB: embers
       REDIS_URL: redis://redis:6379

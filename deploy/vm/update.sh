@@ -14,7 +14,7 @@ take_lock -n || exit 0   # un démarrage ou un déploiement est déjà en cours
 # ---- auto-réparation : maintenance restée active (VM coupée en plein déploiement, démarrage raté…)
 if [ -f "$RUNTIME/maintenance.on" ] && [ "$FORCE" = 0 ]; then
   log "Maintenance restée active : tentative de remise en route"
-  "${COMPOSE[@]}" up -d --remove-orphans || true
+  dc up -d --remove-orphans || true
   if wait_healthy 120; then end_maintenance; else log "Toujours indisponible, nouvel essai à la prochaine minute"; exit 1; fi
 fi
 
@@ -45,7 +45,7 @@ step pull
 git reset --hard --quiet "$TARGET"
 
 step build
-if ! "${COMPOSE[@]}" build --quiet; then
+if ! dc build --quiet; then
   # les conteneurs en service n'ont pas été touchés : on revient simplement au code précédent
   write_status "La construction a échoué : la version précédente reste en ligne."
   log "Échec de la construction de ${TARGET:0:7}, retour à ${CURRENT:0:7}"
@@ -55,7 +55,7 @@ if ! "${COMPOSE[@]}" build --quiet; then
 fi
 
 step start
-"${COMPOSE[@]}" up -d --remove-orphans
+dc up -d --remove-orphans
 reload_nginx
 
 step health
@@ -78,8 +78,8 @@ plan_step rb_start  "Redémarrage des instances du jeu"   15
 plan_step rb_health "Vérification du serveur"            10
 begin_maintenance rollback "$CURRENT" "$(git log -1 --format=%s "$CURRENT")"
 git reset --hard --quiet "$CURRENT"
-step rb_build;  "${COMPOSE[@]}" build --quiet
-step rb_start;  "${COMPOSE[@]}" up -d --remove-orphans; reload_nginx
+step rb_build;  dc build --quiet
+step rb_start;  dc up -d --remove-orphans; reload_nginx
 step rb_health
 if wait_healthy 180; then end_maintenance; log "Version précédente ${CURRENT:0:7} rétablie"; exit 1; fi
 write_status "Le serveur ne redémarre pas : intervention nécessaire (journalctl -u dragon-dongeon-update)."

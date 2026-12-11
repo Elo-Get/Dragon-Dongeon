@@ -6,6 +6,7 @@ const env = process.env;
 
 export const config = {
   port: Number(env.PORT ?? 3000),
+  version: env.APP_VERSION ?? 'dev', // commit déployé (deploy/vm/lib.sh)
   instanceId: env.INSTANCE_ID ?? `${os.hostname()}-${process.pid}`,
   storage: env.STORAGE ?? 'mongo', // 'mongo' | 'memory' (démo / tests sans MongoDB)
   mongoUrl: env.MONGO_URL ?? 'mongodb://localhost:27017/?replicaSet=rs0',

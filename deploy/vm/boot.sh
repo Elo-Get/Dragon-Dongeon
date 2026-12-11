@@ -16,13 +16,13 @@ begin_maintenance boot "$(git rev-parse HEAD)" "$(git log -1 --format=%s)"
 start_front
 
 step db
-"${COMPOSE[@]}" up -d --wait mongo redis
+dc up -d --wait mongo redis
 
 step build
-"${COMPOSE[@]}" build --quiet
+dc build --quiet
 
 step start
-"${COMPOSE[@]}" up -d --remove-orphans
+dc up -d --remove-orphans
 reload_nginx
 
 step health

@@ -13,7 +13,8 @@ mkdir -p "$RUNTIME" "$APP_DIR/backups"
 
 env_get() { [ -f .env ] && grep -E "^$1=" .env | tail -n1 | cut -d= -f2- || true; }
 BRANCH="$(env_get DEPLOY_BRANCH)"; BRANCH="${BRANCH:-main}"
-COMPOSE=(docker compose --profile public)
+# docker compose avec le commit courant exposé aux instances (/health → version)
+dc() { APP_VERSION="$(git rev-parse --short HEAD)" docker compose --profile public "$@"; }
 
 log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*"; }
 
@@ -108,14 +109,14 @@ wait_healthy() { # les deux instances doivent répondre 200 sur /health
 }
 
 start_front() { # nginx + tunnel ngrok d'abord : la page de maintenance est visible tout de suite
-  "${COMPOSE[@]}" up -d nginx ngrok
+  dc up -d nginx ngrok
 }
 
 reload_nginx() { # prend en compte un nginx.conf modifié (la config précédente reste si la nouvelle est invalide)
-  "${COMPOSE[@]}" exec -T nginx nginx -c /etc/nginx/deploy/nginx.conf -s reload || log "Rechargement nginx impossible"
+  dc exec -T nginx nginx -c /etc/nginx/deploy/nginx.conf -s reload || log "Rechargement nginx impossible"
 }
 
 backup_db() { # sauvegarde MongoDB avant mise à jour, on garde les 10 dernières
-  "${COMPOSE[@]}" exec -T mongo bash /scripts/backup.sh embers /backups || return 1
-  "${COMPOSE[@]}" exec -T mongo sh -c 'ls -1t /backups/*.archive.gz 2>/dev/null | tail -n +11 | xargs -r rm -f' || true
+  dc exec -T mongo bash /scripts/backup.sh embers /backups || return 1
+  dc exec -T mongo sh -c 'ls -1t /backups/*.archive.gz 2>/dev/null | tail -n +11 | xargs -r rm -f' || true
 }
