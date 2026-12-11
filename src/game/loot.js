@@ -40,16 +40,35 @@ export function rollItem(rng, data, cls, context, rareMult = 1, opts = {}) {
     weights = Object.fromEntries(Object.entries(weights).filter(([r]) => rarityAtLeast(data, r, opts.minRarity)));
   }
   const rarity = rng.weighted(weights);
-  return data.equipmentBy[cls][type][rarity].id;
+  return pickBand(rng, data.bandsBy?.[cls]?.[type]?.[rarity], opts.level)?.id ?? data.equipmentBy[cls][type][rarity].id;
+}
+
+/**
+ * Gamme de niveau d'un objet tiré : la meilleure gamme accessible au niveau du joueur
+ * (une fois sur quatre, la gamme juste en dessous). Sans niveau : gamme de base.
+ */
+export function pickBand(rng, list, level) {
+  if (!list?.length) return null;
+  if (!level) return list[0];
+  const ok = list.filter((it) => (it.minLevel ?? 1) <= level);
+  if (!ok.length) return list[0];
+  const i = ok.length > 1 && rng.chance(0.25) ? ok.length - 2 : ok.length - 1;
+  return ok[i];
+}
+
+/** Objet unique accessible à la classe et au niveau (null si aucun). */
+export function rollUnique(rng, data, cls, level = 1) {
+  const pool = (data.uniques ?? []).filter((it) => (it.class === cls || it.type === 'relic') && (it.minLevel ?? 1) <= level);
+  return pool.length ? rng.pick(pool).id : null;
 }
 
 /**
  * Butin d'un joueur à la fin d'une salle : 2 objets (3 après le boss, dont au moins un rare ou mieux).
  */
-export function rollLoot(rng, data, cls, context, rareMult = 1) {
+export function rollLoot(rng, data, cls, context, rareMult = 1, level = 0) {
   const n = context === 'boss' ? data.rules.loot.boss : data.rules.loot.perRoom;
   const items = [];
-  for (let i = 0; i < n; i++) items.push(rollItem(rng, data, cls, context, rareMult));
+  for (let i = 0; i < n; i++) items.push(rollItem(rng, data, cls, context, rareMult, { level }));
   if (context === 'boss') {
     const min = data.rules.loot.bossMinRarity;
     const ok = items.some((id) => {
@@ -57,7 +76,7 @@ export function rollLoot(rng, data, cls, context, rareMult = 1) {
       return it.type !== 'consumable' && rarityAtLeast(data, it.rarity, min);
     });
     if (!ok) {
-      items[n - 1] = rollItem(rng, data, cls, context, rareMult, { forceEquipment: true, minRarity: min });
+      items[n - 1] = rollItem(rng, data, cls, context, rareMult, { forceEquipment: true, minRarity: min, level });
     }
   }
   return items;
@@ -79,8 +98,14 @@ export function rollRelic(rng, data, minRarity = 'commun', rareMult = 1) {
  * Matériaux de fusion gagnés en fin de salle (en plus des objets) :
  * [min, max] = quantité aléatoire, nombre < 1 = probabilité d'en obtenir un.
  */
-export function rollMaterials(rng, data, context, mult = 1) {
-  const table = data.rules.loot.materials?.[context] ?? {};
+export function rollMaterials(rng, data, context, mult = 1, tier = 1) {
+  const table = { ...(data.rules.loot.materials?.[context] ?? {}) };
+  // matériaux des paliers supérieurs (pierre d'éveil…)
+  for (const [id, spec] of Object.entries(data.rules.loot.tierMaterials ?? {})) {
+    if (tier < spec.from || spec[context] === undefined) continue;
+    const v = spec[context];
+    table[id] = Array.isArray(v) ? v : Math.min(1, v + (spec.perTier ?? 0) * (tier - spec.from));
+  }
   const out = [];
   for (const [id, spec] of Object.entries(table)) {
     let n;

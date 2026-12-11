@@ -4,7 +4,8 @@
 import { createRng, deriveSeed } from './rng.js';
 import { generateRoom, publicRoom } from './dungeon.js';
 import { computeDamage, roomFactor, coopHpFactor, computeScore, levelForXp } from './stats.js';
-import { rollLoot, rollMaterials, rollItem, rollRelic } from './loot.js';
+import { rollLoot, rollMaterials, rollItem, rollRelic, rollUnique } from './loot.js';
+import { tierScaling, roomsForParty, partyScaling, normalizeMastery, normalizeEnchant } from './progression.js';
 import { normalizeRanks, pointsAvailable, canUpgrade, skillValue, SLOTS, defaultSkin, resolveSkills, evolutionTier, evolutionTitle } from './skills.js';
 import { effectiveStats, normalizePaths, pathDef, pendingPathChoices, EQUIP_TYPES } from './mods.js';
 import { moveCircle, resolveStuck, circleBlocked, lineOfSight, flowField, flowStep, dist, normalize, angleBetween, isBlocked } from './physics.js';
@@ -23,7 +24,7 @@ export class GameSimulation {
    * @param {object} o.data   données de jeu chargées
    * @param {object} o.balance paramètres d'équilibrage (instantané au lancement)
    */
-  constructor({ gameId, seed, players, data, balance, difficulty }) {
+  constructor({ gameId, seed, players, data, balance, difficulty, tier = 1 }) {
     this.gameId = gameId;
     this.seed = seed >>> 0;
     this.data = data;
@@ -50,6 +51,13 @@ export class GameSimulation {
     this.bossDef = null;
     this.ended = false;
     this.result = null;
+    // palier du donjon (progression longue) et taille du groupe (solo : moins de salles ; groupe : plus long et plus dur)
+    this.tier = Math.max(1, Math.min(this.rules.tiers?.max ?? 1, Math.floor(tier) || 1));
+    this.tierScale = tierScaling(this.rules, this.tier);
+    this.partySize = players.length;
+    this.roomsTotal = roomsForParty(this.rules, players.length);
+    this.partyScale = partyScaling(this.rules, players.length);
+    this.event = null;
     this.initialPlayers = structuredClone(players);
     this.players = players.map((p, idx) => this.#createPlayer(p, idx));
     this.byId = new Map(this.players.map((p) => [p.playerId, p]));
@@ -64,6 +72,12 @@ export class GameSimulation {
     return !!it && (it.type === 'relic' || ((it.type === 'weapon' || it.type === 'armor') && it.class === cls));
   }
 
+  /** Équipable maintenant : bonne classe et niveau requis atteint. */
+  #wearable(p, id) {
+    const it = this.data.itemsById.get(id);
+    return this.#equipable(p.cls, id) && (it.minLevel ?? 1) <= p.level;
+  }
+
   #createPlayer(p, idx) {
     const level = levelForXp(p.xp, this.rules);
     const classDef = this.data.classes[p.cls];
@@ -76,11 +90,12 @@ export class GameSimulation {
       skin: p.skin ?? defaultSkin(classDef),
       skillRanks: normalizeRanks(p.skillRanks),
       paths: normalizePaths(classDef, p.paths),
+      prog: { mastery: normalizeMastery(this.rules, p.mastery), enchant: normalizeEnchant(p.enchant) },
       blessings: [],
       skills: resolveSkills(classDef, level),
       tier: evolutionTier(level, this.rules),
       title: evolutionTitle(classDef, level, this.rules),
-      bag: (p.bag ?? []).filter((id) => this.#equipable(p.cls, id)),
+      bag: (p.bag ?? []).filter((id) => this.#equipable(p.cls, id) && (this.data.itemsById.get(id).minLevel ?? 1) <= level),
       pendingEquip: {},
       xp: p.xp,
       level,
@@ -120,7 +135,7 @@ export class GameSimulation {
   /** Statistiques recalculées (niveau, équipement, voies, bénédictions), PV gardés en proportion. */
   #recalc(p, full = false) {
     const ratio = full || !p.stats ? 1 : p.hp / p.stats.maxHp;
-    p.stats = effectiveStats(this.data, p.cls, p.level, p.equipment, p.paths, p.blessings.map((b) => b.mods));
+    p.stats = effectiveStats(this.data, p.cls, p.level, p.equipment, p.paths, p.blessings.map((b) => b.mods), p.prog);
     p.mods = p.stats.mods;
     if (full) p.hp = p.stats.maxHp;
     else if (p.alive) p.hp = Math.max(1, Math.round(ratio * p.stats.maxHp));
@@ -176,7 +191,7 @@ export class GameSimulation {
     const { mods, ...stats } = p.stats;
     return {
       type: 'loadout', playerId: p.playerId, equipment: { ...p.equipment }, pending: { ...p.pendingEquip }, bag: [...p.bag],
-      paths: [...p.paths], blessings: p.blessings.map((b) => b.id), stats, mods: { ...mods }, tier: p.tier,
+      paths: [...p.paths], blessings: p.blessings.map((b) => b.id), stats, mods: { ...mods }, tier: p.tier, level: p.level,
     };
   }
 
@@ -191,7 +206,7 @@ export class GameSimulation {
     for (const id of Object.keys(p.consumables)) {
       p.consumables[id] = Math.max(0, (consumables[id] ?? 0) - (p.consumedSinceSave[id] ?? 0));
     }
-    p.bag = bag.filter((id) => this.#equipable(p.cls, id));
+    p.bag = bag.filter((id) => this.#wearable(p, id));
     for (const [type, id] of Object.entries(p.pendingEquip)) if (!p.bag.includes(id)) delete p.pendingEquip[type];
     this.#loadoutEvent(p);
   }
@@ -242,7 +257,7 @@ export class GameSimulation {
   /** Équiper un objet du sac : appliqué au début de la salle suivante (même objet une 2e fois = annuler). */
   #requestEquip(p, itemId) {
     const item = this.#item(itemId);
-    if (!item || !this.#equipable(p.cls, itemId) || !p.bag.includes(itemId)) return;
+    if (!item || !this.#wearable(p, itemId) || !p.bag.includes(itemId)) return;
     if (p.pendingEquip[item.type] === itemId) delete p.pendingEquip[item.type];
     else p.pendingEquip[item.type] = itemId;
     this.#loadoutEvent(p);
@@ -268,7 +283,7 @@ export class GameSimulation {
   #grantLoot(p, id) {
     const it = this.#item(id);
     if (!it) return;
-    if (this.#equipable(p.cls, id)) p.bag.push(id);
+    if (this.#wearable(p, id)) p.bag.push(id);
     else if (it.type === 'consumable') p.consumables[id] = (p.consumables[id] ?? 0) + 1;
     p.totals.loot.push(id);
   }
@@ -280,10 +295,16 @@ export class GameSimulation {
     return this.rules.gates.def[this.room?.rank ?? 'D'];
   }
 
-  #enterRoom(index, first = false, rank = 'D') {
+  #enterRoom(index, first = false, rank = 'D', mystery = null) {
     this.roomIndex = index;
-    const isBoss = index >= this.rules.dungeon.rooms;
-    this.room = generateRoom(this.seed, index, this.data, isBoss, { rank, difficulty: this.difficulty });
+    const isBoss = index >= this.roomsTotal;
+    const ps = this.partyScale;
+    this.room = generateRoom(this.seed, index, this.data, isBoss, {
+      rank, difficulty: this.difficulty, rooms: this.roomsTotal, event: mystery,
+      eliteBonus: ps.elite, countMult: ps.count, bossRarity: ps.bossRarity, mysteryBonus: ps.mystery,
+    });
+    const M = this.rules.mystery?.events ?? {};
+    this.event = this.room.event ? { id: this.room.event, wave: 0, waves: this.room.waves?.length ?? 0, escapeAt: null, done: false } : null;
     this.dungeon.rooms.push(this.room);
     this.path.push(rank);
     this.phase = 'fight';
@@ -300,14 +321,15 @@ export class GameSimulation {
     const gate = this.gate;
     this.factor = roomFactor(index, this.data) * gate.factor;
     this.coop = coopHpFactor(n, this.balance);
-    for (const s of this.room.spawns) this.#spawnEnemy(s.type, s.x, s.y, this.factor, this.coop, false, { elite: s.elite, pack: s.pack });
+    for (const s of this.room.spawns) this.#spawnEnemy(s.type, s.x, s.y, this.factor, this.coop, false, { elite: s.elite, pack: s.pack, aggro: !!this.event && s.type === 'gobelinTresor' });
+    if (this.event?.id === 'tresor') this.event.escapeAt = this.time + (M.tresor?.escapeAfter ?? 28);
     if (this.room.isBoss) {
       const def = this.data.enemies.bosses[this.room.boss];
       this.bossDef = def;
-      const hp = Math.round(def.pv * gate.factor * this.coop * this.balance.multiplicateurPVEnnemis);
+      const hp = Math.round(def.pv * gate.factor * this.coop * this.balance.multiplicateurPVEnnemis * this.tierScale.hp);
       this.boss = {
         id: 'boss', bid: this.room.boss, x: this.room.bossSpawn.x, y: this.room.bossSpawn.y, hp, maxHp: hp,
-        attack: Math.round(def.attaque * Math.sqrt(gate.factor)), defense: def.defense, radius: def.radius, phase: 1, state: 'idle',
+        attack: Math.round(def.attaque * Math.sqrt(gate.factor) * this.tierScale.attack), defense: def.defense, radius: def.radius, phase: 1, state: 'idle',
         next: this.#bossNext(def, 1), charge: null, lastHitBy: null, stunUntil: 0, slowUntil: 0, slow: 0, boss: true, aggro: true,
       };
     }
@@ -364,18 +386,19 @@ export class GameSimulation {
       p.spin = null;
     }
     if (first) for (const p of this.players) this.#loadoutEvent(p);
-    this.events.push({ type: 'roomStarted', roomIndex: index, room: publicRoom(this.room), rank, path: [...this.path] });
+    this.events.push({ type: 'roomStarted', roomIndex: index, room: publicRoom(this.room), rank, path: [...this.path], total: this.roomsTotal + 1, tier: this.tier, event: this.room.event });
   }
 
   #spawnEnemy(type, x, y, factor, coop, summoned, { elite, pack = -1, aggro = false, summoner = null } = {}) {
     const t = this.data.enemies.types[type];
     const E = this.data.enemies.elites;
     const el = elite ? E.affixes[elite] : null;
-    const hp = Math.round(t.pv * factor * coop * this.balance.multiplicateurPVEnnemis * (el ? E.hpMult * (el.hp ?? 1) : 1));
-    const reward = (el ? E.rewardMult : 1) * (summoned ? 0.5 : 1);
+    const T = this.tierScale;
+    const hp = Math.round(t.pv * factor * coop * this.balance.multiplicateurPVEnnemis * T.hp * (el ? E.hpMult * (el.hp ?? 1) : 1));
+    const reward = (el ? E.rewardMult : 1) * (summoned ? 0.5 : 1) * T.reward;
     const e = {
       id: `e${this.nextId++}`, type, behavior: t.behavior, x, y, hp, maxHp: hp,
-      attack: Math.round(t.attaque * factor * (el ? E.attackMult : 1)), defense: t.defense + (el?.defense ?? 0), range: t.range,
+      attack: Math.round(t.attaque * factor * T.attack * (el ? E.attackMult : 1)), defense: t.defense + (el?.defense ?? 0), range: t.range,
       cadence: t.cadence * (el?.cadence ?? 1), speed: t.speed * (el?.speed ?? 1), radius: r2(t.radius * (el ? E.radiusMult : 1)),
       ready: this.time + 0.5 + this.rng.next() * t.cadence,
       xp: t.xp * factor * reward, gold: t.or * factor * reward, summoned, lastHitBy: null, stunUntil: 0, slowUntil: 0, slow: 0,
@@ -396,25 +419,28 @@ export class GameSimulation {
     const factor = this.factor;
     const context = isBoss ? 'boss' : 'salle';
     const rewards = {};
-    const rareMult = this.balance.multiplicateurButinRare * gate.loot;
+    const rareMult = this.balance.multiplicateurButinRare * gate.loot * this.tierScale.loot * this.partyScale.loot;
     for (const p of this.activePlayers()) {
-      const bonusXp = first && !isBoss ? this.rules.progression.roomBonusXp * factor * this.balance.multiplicateurXP * (1 + (p.mods.xp ?? 0)) : 0;
+      const bonusXp = first && !isBoss ? this.rules.progression.roomBonusXp * factor * this.tierScale.reward * this.balance.multiplicateurXP * (1 + (p.mods.xp ?? 0)) : 0;
       const xp = Math.round(p.pending.xp + bonusXp);
       const gold = Math.round(p.pending.gold);
       let loot = [];
       let materials = [];
       if (first) {
         const lootRng = createRng(deriveSeed(this.seed, 'loot', this.roomIndex, p.idx)); // indice : rejeu possible même anonymisé
-        loot = rollLoot(lootRng, this.data, p.cls, context, rareMult);
+        loot = rollLoot(lootRng, this.data, p.cls, context, rareMult, p.level);
         if (isBoss) {
           // butin supplémentaire selon la rareté du boss (relique garantie pour les boss mythiques et légendaires)
           const bl = this.data.enemies.bossRarities.loot[this.bossDef.rarity] ?? {};
-          for (let i = 0; i < (bl.rolls ?? 0); i++) loot.push(rollItem(lootRng, this.data, p.cls, 'boss', rareMult * (bl.rare ?? 1), { forceEquipment: true, minRarity: 'rare' }));
+          for (let i = 0; i < (bl.rolls ?? 0); i++) loot.push(rollItem(lootRng, this.data, p.cls, 'boss', rareMult * (bl.rare ?? 1), { forceEquipment: true, minRarity: 'rare', level: p.level }));
           if (lootRng.chance(bl.relic ?? 0)) loot.push(rollRelic(lootRng, this.data, bl.relicMin ?? 'rare', rareMult * (bl.rare ?? 1)));
+          // objet unique propre à ce boss
+          const ud = this.bossDef.uniqueDrop;
+          if (ud && lootRng.chance(ud.chance * (1 + (p.mods.uniqueDrop ?? 0)) * this.tierScale.loot)) loot.push(ud.item);
         } else if (lootRng.chance((this.rules.loot.relicChance?.salle ?? 0) * gate.loot)) {
           loot.push(rollRelic(lootRng, this.data, 'commun', rareMult));
         }
-        materials = rollMaterials(createRng(deriveSeed(this.seed, 'mat', this.roomIndex, p.idx)), this.data, context, gate.loot);
+        materials = rollMaterials(createRng(deriveSeed(this.seed, 'mat', this.roomIndex, p.idx)), this.data, context, gate.loot, this.tier);
       }
       p.xp += xp;
       p.totals.xp += xp;
@@ -436,7 +462,13 @@ export class GameSimulation {
       if (isBoss) this.bossKilled = true;
       else this.roomsCleared++;
     }
-    this.events.push({ type: 'roomCleared', roomIndex: this.roomIndex, isBoss, rank: this.room.rank, rewards, bonus: !first });
+    this.events.push({ type: 'roomCleared', roomIndex: this.roomIndex, isBoss, rank: this.room.rank, rewards, bonus: !first, event: this.room.event });
+    // arène du Système terminée : un coffre mystère apparaît au centre
+    if (first && this.event?.id === 'arene') {
+      this.chests.push({ id: `m${this.roomIndex}`, x: this.room.width / 2, y: this.room.height / 2, kind: 'mystere', opened: false });
+      this.events.push({ type: 'mystery', event: 'arene', state: 'won' });
+    }
+    if (this.event?.id === 'sanctuaire' && first) this.events.push({ type: 'mystery', event: 'sanctuaire', state: 'won' });
     if (isBoss) {
       this.#end(true);
     } else {
@@ -469,11 +501,11 @@ export class GameSimulation {
         levelBefore: p.levelStart, levelAfter: levelForXp(p.xp, this.rules),
         paths: [...p.paths], blessings: p.blessings.map((b) => b.id),
         removed: p.removed,
-        finalSave: { ...this.#consumptionSave(p, 'end'), score, gameEnded: true },
+        finalSave: { ...this.#consumptionSave(p, 'end'), score, gameEnded: true, ...(this.bossKilled ? { tierCleared: this.tier } : {}) },
       };
     });
     this.result = {
-      gameId: this.gameId, seed: this.seed, difficulty: this.difficulty, path: [...this.path], boss: this.room.isBoss ? this.room.boss : null,
+      gameId: this.gameId, seed: this.seed, difficulty: this.difficulty, tier: this.tier, partySize: this.partySize, path: [...this.path], boss: this.room.isBoss ? this.room.boss : null,
       success, reason, durationSeconds, roomsCleared: this.roomsCleared, bossKilled: this.bossKilled, ticks: this.tick, players,
     };
     this.events.push({ type: 'gameEnded', result: this.result });
@@ -528,7 +560,18 @@ export class GameSimulation {
     this.#collectDeaths();
 
     // 7. fin de salle / transition / échec
-    if (this.phase === 'fight' && this.enemies.length === 0 && (!this.boss || this.boss.hp <= 0)) {
+    if (this.phase === 'fight' && this.event?.id === 'tresor' && !this.event.done && this.time >= this.event.escapeAt) {
+      // le gobelin du trésor s'échappe dans un portail
+      const g = this.enemies.find((e) => e.type === 'gobelinTresor');
+      if (g) { g.escaped = true; g.hp = 0; }
+      this.event.done = true;
+    }
+    if (this.phase === 'fight' && this.enemies.length === 0 && this.event?.id === 'arene' && this.event.wave < this.event.waves - 1) {
+      this.event.wave++;
+      for (const sp of this.room.waves[this.event.wave]) this.#spawnEnemy(sp.type, sp.x, sp.y, this.factor * (1 + 0.1 * this.event.wave), this.coop, false, { elite: sp.elite, pack: sp.pack, aggro: true });
+      this.fx.push({ k: 'roar', x: r2(this.room.width / 2), y: r2(this.room.height / 2), small: 1 });
+      this.events.push({ type: 'mystery', event: 'arene', state: 'wave', wave: this.event.wave + 1, waves: this.event.waves });
+    } else if (this.phase === 'fight' && this.enemies.length === 0 && (!this.boss || this.boss.hp <= 0)) {
       this.#roomCleared();
     } else if (this.phase === 'cleared') {
       // vote : tous les joueurs devant le même portail ; sinon, au bout du délai, le plus choisi (ou le plus facile)
@@ -550,8 +593,8 @@ export class GameSimulation {
         }
         const door = this.room.doors[pick] ?? this.room.doors[0];
         for (const p of this.players) p.doorVote = -1;
-        this.events.push({ type: 'gateChosen', roomIndex: this.roomIndex, rank: door.rank, boss: door.boss });
-        this.#enterRoom(this.roomIndex + 1, false, door.rank);
+        this.events.push({ type: 'gateChosen', roomIndex: this.roomIndex, rank: door.rank, boss: door.boss, mystery: door.mystery ?? null });
+        this.#enterRoom(this.roomIndex + 1, false, door.rank, door.mystery ?? null);
       }
     }
     if (!this.ended && this.phase === 'fight' && this.activePlayers().every((p) => !p.alive)) {
@@ -579,7 +622,7 @@ export class GameSimulation {
     if (!this.chests.length) return;
     const r = this.rules.chests.openRadius;
     for (const c of this.chests) {
-      if (c.opened) continue;
+      if (c.opened || (c.locked && this.phase === 'fight')) continue;
       const p = this.players.find((q) => q.alive && !q.removed && dist(q, c) <= r);
       if (p) this.#openChest(c, p);
     }
@@ -597,15 +640,19 @@ export class GameSimulation {
       return;
     }
     const kind = this.rules.chests.kinds[c.kind];
-    const rareMult = (kind.rare ?? 1) * this.gate.loot * this.balance.multiplicateurButinRare;
+    const rareMult = (kind.rare ?? 1) * this.gate.loot * this.balance.multiplicateurButinRare * this.tierScale.loot * this.partyScale.loot;
     const gains = {};
     for (const p of this.activePlayers()) {
       const rng = createRng(deriveSeed(this.seed, 'chest', c.id, p.idx));
-      const gold = Math.round(rng.int(kind.gold[0], kind.gold[1]) * this.gate.loot * (1 + (p.mods.gold ?? 0)));
+      const gold = Math.round(rng.int(kind.gold[0], kind.gold[1]) * this.gate.loot * this.tierScale.reward * (1 + (p.mods.gold ?? 0)));
       p.pending.gold += gold;
       const loot = [];
-      if (rng.chance(kind.item ?? 0)) loot.push(rollItem(rng, this.data, p.cls, 'salle', rareMult, kind.minRarity ? { forceEquipment: true, minRarity: kind.minRarity } : {}));
+      if (rng.chance(kind.item ?? 0)) loot.push(rollItem(rng, this.data, p.cls, 'salle', rareMult, kind.minRarity ? { forceEquipment: true, minRarity: kind.minRarity, level: p.level } : { level: p.level }));
       if (rng.chance(kind.relic ?? 0)) loot.push(rollRelic(rng, this.data, kind.relicMin ?? 'commun', rareMult));
+      if (kind.unique && rng.chance(Math.min(1, kind.unique * (1 + (p.mods.uniqueDrop ?? 0))))) {
+        const u = rollUnique(rng, this.data, p.cls, p.level);
+        if (u) loot.push(u);
+      }
       for (const id of loot) { this.#grantLoot(p, id); p.extraLoot.push(id); }
       let blessing = null;
       if (kind.blessing) {
@@ -1342,6 +1389,9 @@ export class GameSimulation {
     const canAct = this.time >= e.ready;
     const reach = e.range + this.rules.player.radius;
     switch (e.behavior) {
+      case 'flee': // gobelin du trésor : fuit sans jamais attaquer
+        if (d < 9) this.#flee(e, target);
+        break;
       case 'charger':
         if (this.#chargerStep(e, def, target, d)) return;
         this.#melee(e, target, d, reach, canAct);
@@ -1715,6 +1765,17 @@ export class GameSimulation {
     const E = this.data.enemies.elites;
     for (const e of this.enemies) {
       if (e.hp > 0) { survivors.push(e); continue; }
+      if (e.escaped) {
+        this.fx.push({ k: 'blink', id: e.id, x: r2(e.x), y: r2(e.y), from: [r2(e.x), r2(e.y)], big: 1 });
+        this.events.push({ type: 'mystery', event: 'tresor', state: 'escaped' });
+        continue;
+      }
+      if (e.type === 'gobelinTresor') {
+        if (this.event) this.event.done = true;
+        this.chests.push({ id: `g${e.id}`, x: e.x, y: e.y, kind: 'mystere', opened: false });
+        this.fx.push({ k: 'chest', x: r2(e.x), y: r2(e.y), c: 'or' });
+        this.events.push({ type: 'mystery', event: 'tresor', state: 'won' });
+      }
       const killer = this.byId.get(e.lastHitBy);
       if (killer) {
         killer.kills++;
@@ -1767,6 +1828,8 @@ export class GameSimulation {
       phase: this.phase,
       door: this.phase === 'cleared',
       rank: this.room.rank,
+      tier: this.tier,
+      ev: this.event ? { id: this.event.id, w: this.event.wave + 1, n: this.event.waves, esc: this.event.escapeAt && !this.event.done ? Math.max(0, Math.ceil(this.event.escapeAt - t)) : 0 } : undefined,
       dl: this.phase === 'cleared' ? Math.max(0, r2(this.rules.simulation.doorWaitSeconds - (this.tick - this.clearedAt) * this.dt)) : 0,
       players: this.players.filter((p) => !p.removed).map((p) => ({
         id: p.playerId, n: p.pseudo, c: p.cls, x: r2(p.x), y: r2(p.y), hp: Math.ceil(p.hp), mhp: p.stats.maxHp,
@@ -1803,13 +1866,13 @@ export class GameSimulation {
       boss: this.boss && !this.boss.dead ? { bid: this.boss.bid, x: r2(this.boss.x), y: r2(this.boss.y), hp: Math.ceil(this.boss.hp), mhp: this.boss.maxHp, ph: this.boss.phase, st: this.boss.state, sl: this.boss.slowUntil > t ? 1 : 0, bu: this.boss.burn ? 1 : 0 } : null,
       proj: this.projectiles.map((p) => ({ id: p.id, k: p.kind, x: r2(p.x), y: r2(p.y), a: r2(Math.atan2(p.dy, p.dx)), ...(p.ev ? { ev: p.ev } : {}) })),
       tele: this.effects.filter((e) => e.kind !== 'volley').map((e) => ({ k: e.kind, x: r2(e.x), y: r2(e.y), r: e.radius, in: r2((e.at - this.tick) * this.dt), ...(e.total ? { tt: e.total } : {}), ...(e.fx ? { c: e.fx } : {}) })),
-      ch: this.chests.map((c) => ({ id: c.id, x: r2(c.x), y: r2(c.y), k: c.kind, o: c.opened ? 1 : 0 })),
+      ch: this.chests.map((c) => ({ id: c.id, x: r2(c.x), y: r2(c.y), k: c.kind, o: c.opened ? 1 : 0, ...(c.locked && this.phase === 'fight' ? { l: 1 } : {}) })),
       fx,
     };
   }
 
   /** Données pour rejouer et vérifier la partie (UC-14). */
   record() {
-    return { gameId: this.gameId, seed: this.seed, difficulty: this.difficulty, balance: this.balance, players: this.initialPlayers, inputs: this.inputLog };
+    return { gameId: this.gameId, seed: this.seed, difficulty: this.difficulty, tier: this.tier, balance: this.balance, players: this.initialPlayers, inputs: this.inputLog };
   }
 }

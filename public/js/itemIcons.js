@@ -2,7 +2,17 @@
 // Chaque objet a sa forme (épée, hache, bâton, arc, armure, robe, potion, matériau…) et ses couleurs ;
 // la rareté ajoute halo, gemmes et contour.
 
-export const RARITY_COLOR = { commun: '#9aa3c7', rare: '#3ea6ff', epique: '#b26bff', legendaire: '#ffb02e', mythique: '#ff2e63' };
+export const RARITY_COLOR = { commun: '#9aa3c7', rare: '#3ea6ff', epique: '#b26bff', legendaire: '#ffb02e', mythique: '#ff2e63', unique: '#ff8a1f' };
+
+// forme par défaut selon la classe et le type (objets ajoutés sans icône dédiée)
+const CLASS_SHAPE = {
+  guerrier: { weapon: 'sword', armor: 'plate' }, mage: { weapon: 'staff', armor: 'robe' }, archer: { weapon: 'bow', armor: 'vest' },
+  assassin: { weapon: 'daggers', armor: 'vest' }, necromancien: { weapon: 'tome', armor: 'robe' },
+};
+function fallbackIcon(item, rc) {
+  const shape = CLASS_SHAPE[item.class]?.[item.type] ?? { relic: 'ring', material: 'shard', consumable: 'potion' }[item.type] ?? 'sword';
+  return [shape, { blade: rc, hilt: '#333', gem: '#ffffff', wood: '#3a2a5a', orb: rc, string: '#ddd', metal: rc, trim: '#333', cloth: rc, leather: '#3a2f2a', cover: '#2a1f3a', page: '#eee', glyph: rc, band: rc, c1: rc, c2: '#ffffff', liquid: rc }];
+}
 
 // métal / bois / tissu / gemme par objet
 const SPEC = {
@@ -278,7 +288,8 @@ export function itemIcon(item) {
   grd.addColorStop(1, '#00000000');
   g.fillStyle = grd;
   g.fillRect(0, 0, 24, 24);
-  const [shape, spec] = SPEC[item.id] ?? [item.type === 'weapon' ? 'sword' : item.type === 'armor' ? 'plate' : 'potion', { blade: rc, hilt: '#444', metal: rc, trim: '#333', liquid: rc }];
+  // icône : définie dans items.json (« icon »), sinon dans SPEC, sinon forme de la classe aux couleurs de la rareté
+  const [shape, spec] = item.icon ?? SPEC[item.id] ?? fallbackIcon(item, rc);
   // objet dessiné à part, puis ombre portée noire (décalage d'un pixel) et objet par-dessus
   const art = document.createElement('canvas');
   art.width = 24;
@@ -298,7 +309,12 @@ export function itemIcon(item) {
   g.globalAlpha = 1;
   g.drawImage(art, 0, 0);
   // étincelles des raretés supérieures
-  if (item.rarity === 'legendaire' || item.rarity === 'mythique') {
+  if (item.rarity === 'unique') { // cadre doré des objets uniques
+    g.strokeStyle = '#ff8a1f';
+    g.lineWidth = 1;
+    g.strokeRect(0.5, 0.5, 23, 23);
+  }
+  if (item.rarity === 'legendaire' || item.rarity === 'mythique' || item.rarity === 'unique') {
     px(g, 2, 3, 1, 1, '#ffffff');
     px(g, 21, 18, 1, 1, rc);
     px(g, 20, 2, 1, 1, rc);

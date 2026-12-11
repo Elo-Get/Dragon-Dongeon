@@ -26,6 +26,7 @@
   --epique: #b26bff;
   --legendaire: #ffb02e;
   --mythique: #ff2e63;
+  --unique: #ff8a1f;
   --px: 3px; /* épaisseur des ombres « pixel » */
   font-family: VT323, "Courier New", monospace;
   font-size: 20px;
@@ -166,6 +167,8 @@ body[data-screen="auth"] .topbar, body[data-screen="game"] .topbar, body:not([da
 .r-legendaire { color: var(--legendaire); border-color: #94661b; }
 .r-mythique { color: var(--mythique); border-color: #a3123f; text-shadow: 0 0 8px #ff2e6388; }
 .slot.r-mythique { animation: mythic 1.6s infinite; }
+.r-unique { color: var(--unique); border-color: #b85a0a; text-shadow: 0 0 10px #ff8a1faa; font-weight: 700; }
+.slot.r-unique { animation: mythic 1.2s infinite; }
 @keyframes mythic { 50% { box-shadow: inset 0 0 12px #ff2e6388, 0 0 10px #ff2e6366; } }
 .item-detail { margin-top: 12px; min-height: 60px; }
 .item-detail .row { flex-wrap: wrap; }
@@ -398,5 +401,46 @@ body.rare-boss #game-wrap { animation: rareboss 0.7s ease-in-out 5; }
 .path-tier h4 { margin: 8px 0 4px; }
 .path-tier.locked { opacity: .5; }
 /* en jeu : notifications sous la minimap, plus petites */
-body[data-screen="game"] #toasts { top: 210px; right: 10px; }
-body[data-screen="game"] .toast { min-width: 0; max-width: 300px; padding: 5px 10px; font-size: 16px; opacity: .92; }
+
+/* ---------- progression longue : palier, enchantement, maîtrise ---------- */
+.tier-picker select { min-width: 280px; }
+.tier-badge { padding: 2px 8px; border: 2px solid var(--blue); color: var(--blue2); }
+.enchant-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.ench { border: 2px solid var(--line2); padding: 8px; background: #ffffff06; display: flex; flex-direction: column; gap: 4px; }
+.ench .row { justify-content: space-between; }
+.ench-lvl { font-family: "Press Start 2P", monospace; font-size: 12px; color: var(--unique); }
+.ench .cost { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 16px; }
+.ench .cost .down, .ench .cost span.down { color: var(--red); }
+.mod.off { opacity: .45; }
+.mastery-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px; }
+.mastery-grid .full { grid-column: 1 / -1; margin: 0; }
+.mnode { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 6px 8px; }
+.mnode b { font-size: 16px; }
+.mnode span { color: var(--blue2); font-size: 15px; }
+.mnode small { color: var(--muted); }
+.mnode.on { border-color: var(--violet); background: #a855f71a; }
+
+/* ---------- jeu : rien ne doit cacher durablement la carte ---------- */
+#hud-top .hud-left { display: flex; flex-direction: column; gap: 4px; }
+#hud-event { font-family: "Press Start 2P", monospace; font-size: 9px; color: #e3c4ff; background: #2a0a4acc; border: 2px solid #c26bff; padding: 4px 8px; width: max-content; }
+#hud-event.urgent { color: #fff; border-color: var(--red); animation: glow .6s infinite; }
+#hud-map, #hud-party { transition: opacity .2s; }
+#hud-map.faded, #hud-party.faded { opacity: .18; }
+/* équipement en jeu : tiroir à droite, la carte reste visible à gauche */
+#game-wrap #game-inventory { inset: 8px 8px 8px auto; width: min(470px, 46%); background: #0b0820e6; z-index: 4; }
+/* annonces : en haut, plus compactes */
+#game-banner { top: 64px; font-size: 11px; max-width: min(720px, 70%); }
+#game-banner small { font-size: 19px; }
+#game-banner.system { padding: 10px 16px; }
+/* notifications en jeu : en bas à gauche, 4 au plus */
+body[data-screen="game"] #toasts { top: auto; bottom: 150px; left: 10px; right: auto; }
+body[data-screen="game"] #toasts .toast:nth-last-child(n+5) { display: none; }
+body[data-screen="game"] .toast { min-width: 0; max-width: 340px; padding: 4px 10px; font-size: 16px; opacity: .9; animation: none; }
+
+/* tiroir d'inventaire en jeu : une ligne = icône + nom (pleine largeur), puis comparatif + bouton dessous */
+#game-inventory .stock .line { display: grid; grid-template-columns: 34px 1fr; grid-template-areas: "ico name" "ico diff" ". btn"; gap: 4px 10px; align-items: start; }
+#game-inventory .stock .line > :first-child { grid-area: ico; }
+#game-inventory .stock .line .name { grid-area: name; min-width: 0; }
+#game-inventory .stock .line .name small { display: block; margin-top: 2px; }
+#game-inventory .stock .line .diff { grid-area: diff; }
+#game-inventory .stock .line button { grid-area: btn; justify-self: end; }

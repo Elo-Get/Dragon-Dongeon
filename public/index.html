@@ -77,6 +77,10 @@
           <div id="char-equipment" class="equip"></div>
           <h3 style="margin-top:16px">Voies d'évolution <small class="hint">(singularité)</small></h3>
           <div id="char-paths" class="paths-grid"></div>
+          <h3 style="margin-top:16px">Enchantement <small class="hint">(+1 à +15 par emplacement)</small></h3>
+          <div id="char-enchant" class="enchant-grid"></div>
+          <h3 style="margin-top:16px">Maîtrise <small class="hint">(1 point par niveau au-delà du niveau 20)</small></h3>
+          <div id="char-mastery" class="mastery-grid"></div>
           <h3 style="margin-top:16px">Apparence</h3>
           <div id="char-skins" class="skins"></div>
         </div>
@@ -176,8 +180,10 @@
         <h2>Salon d'attente</h2>
         <p>Code d'invitation : <span id="lobby-code" class="code"></span> <button id="btn-copy" class="link">copier</button></p>
         <ul id="lobby-members" class="members"></ul>
+        <h3>Palier du donjon</h3>
+        <div id="lobby-tier" class="tier-picker"></div>
         <h3>Difficulté du donjon</h3>
-        <p class="hint">Elle change la probabilité des rangs de portail (E facile → S extrême). À chaque salle, 2 ou 3 portails s'ouvrent : le groupe choisit en restant 1 s devant. La 5e salle est toujours celle d'un boss, tiré selon le rang de son portail : plus il est haut, plus les boss rares, mythiques… ou pire, peuvent apparaître.</p>
+        <p class="hint">Elle change la probabilité des rangs de portail (E facile → S extrême). À chaque salle, 2 ou 3 portails s'ouvrent (parfois un portail mystère violet « ? ») : le groupe choisit en restant 1 s devant. La dernière salle est celle d'un boss, tiré selon le rang de son portail : plus il est haut, plus les boss rares, mythiques… ou pire, peuvent apparaître.</p>
         <div id="lobby-difficulty" class="difficulties"></div>
         <p id="lobby-difficulty-note" class="hint"></p>
         <div class="row">
@@ -201,7 +207,7 @@
     <div id="game-wrap">
       <canvas id="game-canvas"></canvas>
       <div id="hud-top">
-        <span id="hud-room"></span>
+        <div class="hud-left"><span id="hud-room"></span><span id="hud-event" hidden></span></div>
         <div id="hud-boss" hidden><span class="bname"></span><small class="btitle"></small><div class="bar"><div></div></div></div>
         <span id="hud-ping"></span>
       </div>

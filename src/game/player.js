@@ -6,6 +6,10 @@ import { addItem, removeFromSlot, consumeItem, sellValue, countItem } from './lo
 import { levelForXp } from './stats.js';
 import { normalizeRanks, upgradeRanks, emptyRanks, pointsAvailable, skinAllowed, defaultSkin, characterRanks, evolutionTitle } from './skills.js';
 import { effectiveStats, normalizePaths, choosePath as choosePathRule, pendingPathChoices, EQUIP_TYPES } from './mods.js';
+import {
+  normalizeEnchant, normalizeMastery, masteryPoints, masterySpent, upgradeMastery as upgradeMasteryRule,
+  enchantCost, enchantChance, unlockedTier, ENCHANT_SLOTS,
+} from './progression.js';
 
 export const CLASSES = ['guerrier', 'mage', 'archer', 'assassin', 'necromancien'];
 
@@ -13,6 +17,7 @@ function newCharacter(cls, data) {
   return {
     xp: 0, level: 1, equipment: { ...data.rules.starter.equipment[cls] },
     skillRanks: { ...emptyRanks(), q: 1 }, skin: defaultSkin(data.classes[cls]), paths: [null, null],
+    enchant: normalizeEnchant(), enchantFails: normalizeEnchant(), mastery: {},
   };
 }
 
@@ -69,8 +74,12 @@ export function publicProfile(p0, data) {
       pathChoices: pendingPathChoices(data.classes[cls], paths, c.level, data.rules),
       skillPoints: pointsAvailable(skillRanks, c.level),
       skin: c.skin ?? defaultSkin(data.classes[cls]),
-      stats: effectiveStats(data, cls, c.level, c.equipment, paths),
+      stats: effectiveStats(data, cls, c.level, c.equipment, paths, [], progOf(c, data)),
       title: evolutionTitle(data.classes[cls], c.level, data.rules),
+      enchant: normalizeEnchant(c.enchant),
+      enchantFails: normalizeEnchant(c.enchantFails),
+      mastery: normalizeMastery(data.rules, c.mastery),
+      masteryPoints: masteryPoints(data.rules, c.level) - masterySpent(normalizeMastery(data.rules, c.mastery)),
     };
   }
   return {
@@ -83,7 +92,24 @@ export function publicProfile(p0, data) {
     characters,
     bestScore: p.bestScore,
     gamesPlayed: p.gamesPlayed,
+    maxTier: unlockedTier(p, data.rules),
+    uniquesFound: p.uniquesFound ?? [],
   };
+}
+
+/** Maîtrise et enchantement d'un personnage, au format attendu par effectiveStats. */
+export function progOf(ch, data) {
+  return { mastery: normalizeMastery(data.rules, ch?.mastery), enchant: normalizeEnchant(ch?.enchant) };
+}
+
+/** Le compte possède-t-il déjà cet objet (inventaire ou équipé sur un personnage) ? */
+export function ownsItem(p, itemId) {
+  if (p.inventory.some((s) => s.itemId === itemId)) return true;
+  return Object.values(p.characters ?? {}).some((c) => Object.values(c.equipment ?? {}).includes(itemId));
+}
+
+function assertLevel(item, level) {
+  if ((item.minLevel ?? 1) > level) throw new GameError('LEVEL_TOO_LOW', `Niveau ${item.minLevel} requis pour ${item.name}`, 409);
 }
 
 // ---------- Équipement ----------
@@ -95,6 +121,7 @@ export function equip(p, cls, slotIndex, data) {
   const item = data.itemsById.get(slot.itemId);
   if (!EQUIP_TYPES.includes(item.type)) throw new GameError('NOT_EQUIPABLE', 'Cet objet ne s\'équipe pas');
   if (item.type !== 'relic' && item.class !== cls) throw new GameError('WRONG_CLASS', `Objet non équipable par la classe ${data.classes[cls].name}`);
+  assertLevel(item, p.characters[cls].level);
   const next = clone(p);
   const { inventory } = removeFromSlot(next.inventory, slotIndex, 1);
   next.inventory = inventory;
@@ -158,6 +185,7 @@ function equipById(p, cls, itemId, data) {
   if (idx === -1) return p; // objet converti en or (inventaire plein) : rien à équiper
   const item = data.itemsById.get(itemId);
   if (!item || !EQUIP_TYPES.includes(item.type) || (item.type !== 'relic' && item.class !== cls)) return p;
+  if ((item.minLevel ?? 1) > p.characters[cls].level) return p;
   return equip(p, cls, idx, data);
 }
 
@@ -177,6 +205,61 @@ export function choosePath(p, cls, tier, pathId, data) {
   return next;
 }
 
+// ---------- Maîtrise (au-delà du niveau 20) ----------
+
+export function upgradeMastery(p, cls, nodeId, data) {
+  assertClass(cls, data);
+  const next = clone(p);
+  const ch = next.characters[cls];
+  ch.mastery = upgradeMasteryRule(data.rules, ch.mastery, nodeId, ch.level);
+  return next;
+}
+
+export function resetMastery(p, cls, data) {
+  assertClass(cls, data);
+  const cost = data.rules.mastery?.resetCost ?? 500;
+  if (!masterySpent(normalizeMastery(data.rules, p.characters[cls].mastery))) throw new GameError('NOTHING_TO_RESET', 'Aucun point de maîtrise dépensé', 409);
+  if (p.gold < cost) throw new GameError('NOT_ENOUGH_GOLD', `Réinitialiser la maîtrise coûte ${cost} or`, 409);
+  const next = clone(p);
+  next.gold -= cost;
+  next.characters[cls].mastery = {};
+  return next;
+}
+
+// ---------- Enchantement des emplacements (+1 à +15) ----------
+
+/** Plan d'enchantement : niveau visé, coût, chance, matériaux manquants. */
+export function enchantPlan(p, cls, slot, data) {
+  assertClass(cls, data);
+  if (!ENCHANT_SLOTS.includes(slot)) throw new GameError('BAD_SLOT', 'Emplacement d\'équipement invalide');
+  const ch = p.characters[cls];
+  const cur = normalizeEnchant(ch.enchant)[slot];
+  const max = data.rules.enchant.max;
+  if (cur >= max) throw new GameError('ENCHANT_MAX', `Enchantement maximal (+${max})`, 409);
+  const next = cur + 1;
+  const cost = enchantCost(data.rules, next);
+  const chance = enchantChance(data.rules, next, normalizeEnchant(ch.enchantFails)[slot]);
+  const missing = [];
+  if (p.gold < cost.gold) missing.push(`${cost.gold} or`);
+  for (const [id, q] of Object.entries(cost)) if (id !== 'gold' && countItem(p.inventory, id) < q) missing.push(`${q} × ${data.itemsById.get(id).name}`);
+  return { slot, from: cur, to: next, cost, chance, missing };
+}
+
+/** Tente l'enchantement : coût payé dans tous les cas ; en cas d'échec le niveau reste, la chance suivante augmente. */
+export function enchant(p, cls, slot, data, roll = Math.random()) {
+  const plan = enchantPlan(p, cls, slot, data);
+  if (plan.missing.length) throw new GameError('NOT_ENOUGH', `Il manque : ${plan.missing.join(', ')}`, 409);
+  const next = clone(p);
+  const ch = next.characters[cls];
+  next.gold -= plan.cost.gold;
+  for (const [id, q] of Object.entries(plan.cost)) if (id !== 'gold') next.inventory = consumeItem(next.inventory, id, q);
+  ch.enchant = normalizeEnchant(ch.enchant);
+  ch.enchantFails = normalizeEnchant(ch.enchantFails);
+  const success = roll < plan.chance;
+  if (success) { ch.enchant[slot] = plan.to; ch.enchantFails[slot] = 0; } else ch.enchantFails[slot] += 1;
+  return { player: next, success, plan, log: { kind: 'enchant', itemId: slot, qty: success ? plan.to : plan.from, gold: -plan.cost.gold } };
+}
+
 // ---------- Forge : fusion de 3 objets identiques en rareté ----------
 
 /** Coût et résultat d'une fusion, ou erreur explicite. slots = 3 emplacements d'inventaire. */
@@ -192,14 +275,16 @@ export function fusionPlan(p, slots, data) {
   });
   const [a] = items;
   if (items.some((it) => it.type !== 'weapon' && it.type !== 'armor')) throw new GameError('BAD_FUSION', 'Seuls les armes et armures se fusionnent');
-  if (items.some((it) => it.class !== a.class || it.type !== a.type || it.rarity !== a.rarity)) {
+  if (items.some((it) => it.unique)) throw new GameError('BAD_FUSION', 'Les objets uniques ne se fusionnent pas');
+  if (items.some((it) => it.class !== a.class || it.type !== a.type || it.rarity !== a.rarity || (it.minLevel ?? 1) !== (a.minLevel ?? 1))) {
     throw new GameError('BAD_FUSION', 'Les objets doivent être de même classe, même type et même rareté');
   }
   const order = data.items.rarityOrder;
   const next = order[order.indexOf(a.rarity) + 1];
   const cost = data.rules.crafting.costs[a.rarity];
   if (!next || !cost) throw new GameError('MAX_RARITY', 'Rareté maximale : fusion impossible');
-  const result = data.equipmentBy[a.class][a.type][next];
+  // même gamme de niveau (objets de base, de l'Éveil, des Abysses…)
+  const result = data.bandsBy[a.class][a.type][next].find((it) => (it.minLevel ?? 1) === (a.minLevel ?? 1)) ?? data.equipmentBy[a.class][a.type][next];
   const missing = [];
   if (p.gold < (cost.gold ?? 0)) missing.push(`${cost.gold} or`);
   for (const [id, q] of Object.entries(cost)) {
@@ -278,7 +363,13 @@ export function applyRewards(p, rewards, data) {
     if (have > 0) next.inventory = consumeItem(next.inventory, itemId, Math.min(qty, have));
   }
   let convertedGold = 0;
-  for (const itemId of [...(rewards.loot ?? []), ...(rewards.materials ?? [])]) {
+  for (let itemId of [...(rewards.loot ?? []), ...(rewards.materials ?? [])]) {
+    const it = data.itemsById.get(itemId);
+    if (it?.unique) {
+      // un seul exemplaire par compte : le double se dissout en éclat d'unique
+      if (ownsItem(next, itemId)) itemId = 'eclat-unique';
+      else next.uniquesFound = [...new Set([...(next.uniquesFound ?? []), itemId])];
+    }
     const r = addItem(next.inventory, itemId, 1, data);
     next.inventory = r.inventory;
     convertedGold += r.convertedGold;
@@ -289,6 +380,8 @@ export function applyRewards(p, rewards, data) {
   for (const itemId of rewards.equip ?? []) out = equipById(out, rewards.cls, itemId, data);
   if (rewards.skillRanks) out.characters[rewards.cls].skillRanks = normalizeRanks(rewards.skillRanks);
   if (rewards.paths) out.characters[rewards.cls].paths = normalizePaths(data.classes[rewards.cls], rewards.paths);
+  // palier terminé (boss vaincu) : le palier suivant se débloque
+  if (rewards.tierCleared) out.maxTier = Math.min(data.rules.tiers?.max ?? 1, Math.max(out.maxTier ?? 1, rewards.tierCleared + 1));
   return finishRewards(out, rewards, convertedGold, levelBefore);
 }
 

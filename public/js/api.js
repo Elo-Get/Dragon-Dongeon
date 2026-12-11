@@ -81,6 +81,9 @@ export function itemLabel(it) {
   if (it.type === 'material') parts.push(it.desc ?? 'Matériau de fusion');
   parts.push(...modsList(it.mods));
   if (it.type === 'relic') parts.push('Relique (toutes classes)');
+  if ((it.minLevel ?? 1) > 1) parts.push(`Niveau ${it.minLevel} requis`);
+  if (it.unique) parts.push('UNIQUE : un seul exemplaire par compte');
+  if (it.desc && it.type !== 'material') parts.push(`« ${it.desc} »`);
   return parts.join(', ');
 }
 

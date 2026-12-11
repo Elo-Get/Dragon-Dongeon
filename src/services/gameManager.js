@@ -11,6 +11,7 @@ import { countItem } from '../game/loot.js';
 import { GameError } from '../game/errors.js';
 import { characterRanks } from '../game/skills.js';
 import { ensureCharacters } from '../game/player.js';
+import { unlockedTier } from '../game/progression.js';
 import { K } from '../redis/keys.js';
 import { metrics } from '../util/metrics.js';
 
@@ -52,11 +53,13 @@ export class GameManager {
     if (!party.members.every((m) => m.ready)) throw new GameError('NOT_READY', 'Tous les joueurs doivent être prêts', 409);
 
     const players = [];
+    let tier = party.tier ?? 1;
     for (const m of party.members) {
       if (await this.registry.getPlayerGame(m.playerId)) throw new GameError('PLAYER_IN_GAME', `${m.pseudo} est déjà en partie`, 409);
       const doc = ensureCharacters(await this.repo.getPlayer(m.playerId), this.data);
       if (!doc || doc.suspended) throw new GameError('PLAYER_UNAVAILABLE', `${m.pseudo} n'est pas disponible`, 409);
       const ch = doc.characters[m.cls];
+      tier = Math.min(tier, unlockedTier(doc, this.data.rules)); // palier limité par le membre le moins avancé
       // sac : équipements de la classe déjà dans l'inventaire (le butin de la partie s'y ajoute)
       const bag = this.#bagOf(doc, m.cls);
       players.push({
@@ -67,6 +70,8 @@ export class GameManager {
         equipment: ch.equipment,
         skillRanks: characterRanks(ch),
         paths: ch.paths ?? [null, null],
+        mastery: ch.mastery ?? {},
+        enchant: ch.enchant ?? {},
         skin: ch.skin,
         bag,
         consumables: {
@@ -78,7 +83,7 @@ export class GameManager {
 
     const gameId = randomUUID();
     const seed = randomSeed();
-    const sim = new GameSimulation({ gameId, seed, players, data: this.data, balance: this.balanceService.get(), difficulty: party.difficulty });
+    const sim = new GameSimulation({ gameId, seed, players, data: this.data, balance: this.balanceService.get(), difficulty: party.difficulty, tier });
     const room = `game:${gameId}`;
     const g = { gameId, code, sim, room, playerIds: players.map((p) => p.playerId), startedAt: new Date(), saveChains: new Map(), timer: null };
     this.games.set(gameId, g);
@@ -97,6 +102,8 @@ export class GameManager {
       roomIndex: 0,
       room: publicRoom(sim.room),
       difficulty: sim.difficulty,
+      tier: sim.tier,
+      total: sim.roomsTotal + 1,
       rank: sim.room.rank,
       path: [...sim.path],
     });
@@ -111,6 +118,7 @@ export class GameManager {
     for (const s of doc.inventory) {
       const it = this.data.itemsById.get(s.itemId);
       if (it && (it.type === 'relic' || ((it.type === 'weapon' || it.type === 'armor') && it.class === cls))) for (let i = 0; i < s.qty; i++) bag.push(s.itemId);
+      // (les objets de niveau trop élevé sont filtrés par la simulation)
     }
     return bag;
   }
@@ -179,7 +187,7 @@ export class GameManager {
   #handleEvent(g, ev) {
     switch (ev.type) {
       case 'roomStarted':
-        this.io.to(g.room).emit('game:room', { roomIndex: ev.roomIndex, room: ev.room, rank: ev.rank, path: ev.path });
+        this.io.to(g.room).emit('game:room', { roomIndex: ev.roomIndex, room: ev.room, rank: ev.rank, path: ev.path, total: ev.total, tier: ev.tier, event: ev.event });
         this.parties.touch(g.code).catch(() => {});
         break;
       case 'roomCleared': {
@@ -321,6 +329,8 @@ export class GameManager {
       roomIndex: g.sim.roomIndex,
       room: publicRoom(g.sim.room),
       difficulty: g.sim.difficulty,
+      tier: g.sim.tier,
+      total: g.sim.roomsTotal + 1,
       rank: g.sim.room.rank,
       path: [...g.sim.path],
       loadout: g.sim.loadout(playerId),

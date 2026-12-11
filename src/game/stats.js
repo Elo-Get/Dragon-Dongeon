@@ -1,9 +1,15 @@
 // Statistiques, progression et formule de combat (sections 2, 3 et 4 des règles).
 
-/** XP cumulée nécessaire pour atteindre le niveau n : 100 × (n − 1)² */
+/**
+ * XP cumulée nécessaire pour atteindre le niveau n : 100 × (n − 1)² jusqu'au niveau 20,
+ * puis + lateCoefficient × (n − 20)^lateExponent (progression longue jusqu'au niveau 60).
+ */
 export function xpForLevel(n, rules) {
-  const coef = rules?.progression?.xpCoefficient ?? 100;
-  return coef * (n - 1) ** 2;
+  const P = rules?.progression ?? {};
+  const coef = P.xpCoefficient ?? 100;
+  const late = P.lateFrom ?? Infinity;
+  if (n <= late) return coef * (n - 1) ** 2;
+  return coef * (late - 1) ** 2 + Math.round((P.lateCoefficient ?? 4000) * (n - late) ** (P.lateExponent ?? 1.5));
 }
 
 export function levelForXp(xp, rules) {

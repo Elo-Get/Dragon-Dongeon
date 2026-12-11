@@ -10,7 +10,9 @@ const fresh = (gold = 1000) => ({ ...newPlayerDoc({ id: 'p1', pseudo: 'Marchand'
 test('le marchand ne vend que commun, rare et consommables', () => {
   const stock = merchantStock(data).map((s) => data.itemsById.get(s.itemId));
   assert.ok(stock.every((it) => it.type === 'consumable' || ['commun', 'rare'].includes(it.rarity)));
-  assert.equal(stock.length, Object.keys(data.classes).length * 4 + 2); // 2 raretés × arme/armure par classe + 2 consommables
+  const bands = new Set(data.items.items.filter((i) => i.type === 'weapon' && !i.unique).map((i) => i.minLevel ?? 1)).size;
+  assert.equal(stock.length, Object.keys(data.classes).length * 4 * bands + 2); // 2 raretés × arme/armure par classe et gamme de niveau + 2 consommables
+  assert.ok(stock.every((it) => !it.unique));
 });
 
 test('achat au prix de la valeur : débit et objet ajoutés ensemble', () => {

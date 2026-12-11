@@ -4,7 +4,7 @@
     "minDamage": 1
   },
   "progression": {
-    "maxLevel": 20,
+    "maxLevel": 60,
     "xpCoefficient": 100,
     "roomBonusXp": 50,
     "ultimateLevels": [
@@ -20,7 +20,10 @@
       0,
       0.06,
       0.12
-    ]
+    ],
+    "lateFrom": 20,
+    "lateCoefficient": 4000,
+    "lateExponent": 1.5
   },
   "player": {
     "speed": 4,
@@ -57,17 +60,17 @@
     "tileSize": 32,
     "room": {
       "width": [
-        24,
-        34
+        30,
+        42
       ],
       "height": [
-        16,
-        22
+        20,
+        28
       ]
     },
     "bossRoom": {
-      "width": 30,
-      "height": 22
+      "width": 38,
+      "height": 26
     },
     "obstacles": {
       "perArea": [
@@ -78,7 +81,13 @@
       "maxHeight": 3
     },
     "safeZoneWidth": 4,
-    "vision": 8
+    "vision": 8,
+    "roomsByParty": {
+      "1": 3,
+      "2": 4,
+      "3": 5,
+      "4": 6
+    }
   },
   "loot": {
     "perRoom": 2,
@@ -106,6 +115,17 @@
     "relicChance": {
       "salle": 0.02,
       "elite": 0.12
+    },
+    "tierMaterials": {
+      "pierre-eveil": {
+        "from": 2,
+        "salle": 0.18,
+        "boss": [
+          1,
+          2
+        ],
+        "perTier": 0.02
+      }
     }
   },
   "crafting": {
@@ -463,6 +483,27 @@
         "relic": 1,
         "minRarity": "epique",
         "relicMin": "legendaire"
+      },
+      "mystere": {
+        "name": "Coffre mystère",
+        "weights": {
+          "E": 0,
+          "D": 0,
+          "C": 0,
+          "B": 0,
+          "A": 0,
+          "S": 0
+        },
+        "gold": [
+          200,
+          450
+        ],
+        "item": 1,
+        "rare": 6,
+        "relic": 0.6,
+        "minRarity": "epique",
+        "relicMin": "epique",
+        "unique": 0.45
       }
     }
   },
@@ -501,7 +542,8 @@
       "xp": "XP gagnée",
       "summon": "Ombres invoquées",
       "summonDmg": "Dégâts des ombres",
-      "shieldOnRoom": "Bouclier en début de salle"
+      "shieldOnRoom": "Bouclier en début de salle",
+      "uniqueDrop": "Chance d'objet unique"
     },
     "flat": [
       "summon"
@@ -598,5 +640,237 @@
         "thorns": 0.25
       }
     }
-  ]
+  ],
+  "party": {
+    "eliteBonusPerPlayer": 0.04,
+    "countPerPlayer": 0.12,
+    "lootPerPlayer": 0.1,
+    "bossRarityPerPlayer": 0.2,
+    "mysteryPerPlayer": 0.02
+  },
+  "tiers": {
+    "max": 50,
+    "hpPerTier": 0.3,
+    "attackPerTier": 0.16,
+    "rewardPerTier": 0.22,
+    "lootPerTier": 0.06,
+    "recommendedLevel": {
+      "base": 1,
+      "perTier": 2.5
+    }
+  },
+  "mastery": {
+    "fromLevel": 20,
+    "pointsPerLevel": 1,
+    "resetCost": 500,
+    "nodes": [
+      {
+        "id": "force",
+        "name": "Force brute",
+        "mods": {
+          "atk": 0.015
+        },
+        "max": 10
+      },
+      {
+        "id": "vitalite",
+        "name": "Vitalité",
+        "mods": {
+          "hp": 0.02
+        },
+        "max": 10
+      },
+      {
+        "id": "garde",
+        "name": "Garde de fer",
+        "mods": {
+          "def": 0.025
+        },
+        "max": 10
+      },
+      {
+        "id": "precision",
+        "name": "Précision",
+        "mods": {
+          "crit": 0.01
+        },
+        "max": 10
+      },
+      {
+        "id": "brutalite",
+        "name": "Brutalité",
+        "mods": {
+          "critDmg": 0.05
+        },
+        "max": 10
+      },
+      {
+        "id": "celerite",
+        "name": "Célérité",
+        "mods": {
+          "speed": 0.01
+        },
+        "max": 8
+      },
+      {
+        "id": "sagesse",
+        "name": "Sagesse",
+        "mods": {
+          "cdr": 0.01
+        },
+        "max": 10
+      },
+      {
+        "id": "soif",
+        "name": "Soif de sang",
+        "mods": {
+          "lifesteal": 0.005
+        },
+        "max": 8
+      },
+      {
+        "id": "fureur",
+        "name": "Fureur",
+        "mods": {
+          "atkSpeed": 0.01
+        },
+        "max": 10
+      },
+      {
+        "id": "tueurBoss",
+        "name": "Tueur de boss",
+        "mods": {
+          "bossDmg": 0.02
+        },
+        "max": 10
+      },
+      {
+        "id": "fortune",
+        "name": "Fortune",
+        "mods": {
+          "gold": 0.03
+        },
+        "max": 10
+      },
+      {
+        "id": "erudit",
+        "name": "Érudition",
+        "mods": {
+          "xp": 0.02
+        },
+        "max": 10
+      }
+    ]
+  },
+  "enchant": {
+    "max": 15,
+    "chance": [
+      1,
+      1,
+      1,
+      0.9,
+      0.85,
+      0.75,
+      0.65,
+      0.55,
+      0.5,
+      0.42,
+      0.35,
+      0.3,
+      0.24,
+      0.18,
+      0.12
+    ],
+    "pityPerFail": 0.05,
+    "cost": {
+      "goldBase": 60,
+      "goldExponent": 1.7,
+      "braisePerLevel": 1.5,
+      "stoneFrom": 6,
+      "uniqueShardFrom": 11
+    },
+    "perLevel": {
+      "weapon": {
+        "atk": 0.015
+      },
+      "armor": {
+        "hp": 0.015,
+        "def": 0.015
+      },
+      "relic": {
+        "cdr": 0.004,
+        "crit": 0.004
+      }
+    },
+    "milestones": {
+      "weapon": {
+        "5": {
+          "crit": 0.03
+        },
+        "10": {
+          "critDmg": 0.2
+        },
+        "15": {
+          "atk": 0.1,
+          "lifesteal": 0.03
+        }
+      },
+      "armor": {
+        "5": {
+          "regen": 0.004
+        },
+        "10": {
+          "thorns": 0.1
+        },
+        "15": {
+          "hp": 0.1,
+          "dodge": 0.05
+        }
+      },
+      "relic": {
+        "5": {
+          "xp": 0.05,
+          "gold": 0.05
+        },
+        "10": {
+          "bossDmg": 0.1
+        },
+        "15": {
+          "cdr": 0.05,
+          "atkSpeed": 0.08
+        }
+      }
+    }
+  },
+  "mystery": {
+    "doorChance": 0.12,
+    "color": "#c26bff",
+    "events": {
+      "tresor": {
+        "name": "Gobelin du trésor",
+        "desc": "Un gobelin chargé d'or s'enfuit : abattez-le avant qu'il ne disparaisse !",
+        "weight": 4,
+        "escapeAfter": 28,
+        "guards": 5,
+        "unique": 0.35,
+        "gold": [
+          150,
+          400
+        ]
+      },
+      "arene": {
+        "name": "Arène du Système",
+        "desc": "Survivez à trois vagues : un coffre mystère attend le vainqueur.",
+        "weight": 3,
+        "waves": 3,
+        "waveBudget": 1.1
+      },
+      "sanctuaire": {
+        "name": "Sanctuaire scellé",
+        "desc": "Des élites gardent un coffre mystère scellé.",
+        "weight": 2,
+        "elites": 4
+      }
+    }
+  }
 }

@@ -54,7 +54,20 @@ export function validateGameData(data) {
   for (const [id, b] of Object.entries(enemies.biomes)) {
     assert(Object.values(enemies.types).some((t) => t.biome === id && t.minRank === 'E'), `biome ${id} : il faut un monstre de rang E`);
   }
-  assert(enemies.budget.length >= rules.dungeon.rooms, 'budget de monstres : une valeur par salle');
+  const maxRooms = Math.max(rules.dungeon.rooms, ...Object.values(rules.dungeon.roomsByParty ?? {}));
+  assert(enemies.budget.length >= maxRooms, 'budget de monstres : une valeur par salle (taille de groupe maximale comprise)');
+  for (const [id, b] of Object.entries(enemies.bosses)) {
+    if (b.uniqueDrop) assert(items.items.some((i) => i.id === b.uniqueDrop.item && i.unique), `boss ${id} : objet unique inconnu ${b.uniqueDrop.item}`);
+  }
+  for (const it of items.items) {
+    assert(items.rarities[it.rarity], `objet ${it.id} : rareté inconnue ${it.rarity}`);
+    if (it.unique) assert(it.rarity === 'unique', `objet ${it.id} : un objet unique a la rareté « unique »`);
+    if (it.minLevel !== undefined) assert(Number.isInteger(it.minLevel) && it.minLevel >= 1 && it.minLevel <= rules.progression.maxLevel, `objet ${it.id} : minLevel invalide`);
+    if (it.icon) assert(Array.isArray(it.icon) && typeof it.icon[0] === 'string', `objet ${it.id} : icon = [forme, couleurs]`);
+  }
+  for (const n of rules.mastery?.nodes ?? []) assert(n.id && n.max > 0 && Object.keys(n.mods).length, `maîtrise : nœud ${n.id} incomplet`);
+  for (const [id, ev] of Object.entries(rules.mystery?.events ?? {})) assert(ev.name && ev.weight > 0, `événement mystère ${id} incomplet`);
+  if (rules.enchant) assert(rules.enchant.chance.length === rules.enchant.max, 'enchant.chance : une valeur par niveau');
   for (const [id, b] of Object.entries(enemies.bosses)) {
     assert(enemies.bossRarities.order.includes(b.rarity) && ranks.includes(b.minRank), `boss ${id} : rareté ou rang invalide`);
     for (const ph of ['1', '2']) {
@@ -90,16 +103,22 @@ export function validateGameData(data) {
 
 export function buildIndexes(raw) {
   const itemsById = new Map(raw.items.items.map((i) => [i.id, i]));
-  const equipmentBy = {}; // equipmentBy[cls][type][rarity] = item
+  const equipmentBy = {}; // equipmentBy[cls][type][rarity] = objet de base (niveau 1)
+  const bandsBy = {}; // bandsBy[cls][type][rarity] = objets de toutes les gammes de niveau, triés par niveau requis
   for (const it of raw.items.items) {
-    if (it.type !== 'weapon' && it.type !== 'armor') continue;
+    if ((it.type !== 'weapon' && it.type !== 'armor') || it.unique) continue;
+    ((bandsBy[it.class] ??= {})[it.type] ??= {});
+    (bandsBy[it.class][it.type][it.rarity] ??= []).push(it);
+    if ((it.minLevel ?? 1) > 1) continue;
     equipmentBy[it.class] ??= {};
     equipmentBy[it.class][it.type] ??= {};
     equipmentBy[it.class][it.type][it.rarity] = it;
   }
+  for (const byType of Object.values(bandsBy)) for (const byR of Object.values(byType)) for (const l of Object.values(byR)) l.sort((a, b) => (a.minLevel ?? 1) - (b.minLevel ?? 1));
+  const uniques = raw.items.items.filter((i) => i.unique);
   const relicsBy = {};
-  for (const it of raw.items.items) if (it.type === 'relic') (relicsBy[it.rarity] ??= []).push(it);
-  return { ...raw, itemsById, equipmentBy, relicsBy };
+  for (const it of raw.items.items) if (it.type === 'relic' && !it.unique) (relicsBy[it.rarity] ??= []).push(it);
+  return { ...raw, itemsById, equipmentBy, bandsBy, relicsBy, uniques };
 }
 
 export function loadGameData(dir = DATA_DIR) {
@@ -135,7 +154,12 @@ export function publicGameData(data) {
     rules: {
       crafting: data.rules.crafting,
       chests: { kinds: Object.fromEntries(Object.entries(data.rules.chests.kinds).map(([k, v]) => [k, { name: v.name }])) },
-      mods: { names: data.rules.mods.names, flat: data.rules.mods.flat },
+      mods: { names: data.rules.mods.names, flat: data.rules.mods.flat, respecCost: data.rules.mods.respecCost },
+      tiers: data.rules.tiers,
+      party: data.rules.party,
+      mastery: data.rules.mastery,
+      enchant: data.rules.enchant,
+      mystery: data.rules.mystery,
       blessings: data.rules.blessings,
       gates: data.rules.gates,
       summons: data.rules.summons,

@@ -10,6 +10,7 @@ export function replayGame(record, data, { maxTicks = 20 * 60 * 60 } = {}) {
     data,
     balance: record.balance,
     difficulty: record.difficulty,
+    tier: record.tier ?? 1,
   });
   // L'enregistrement relit ses propres entrées : on neutralise le journal pendant le rejeu.
   const byTick = new Map();

@@ -100,7 +100,7 @@ export class PartyStore {
     const list = Object.entries(members)
       .map(([playerId, raw]) => ({ playerId, ...JSON.parse(raw) }))
       .sort((a, b) => a.joinedAt - b.joinedAt);
-    return { code, leaderId: party.leaderId, status: party.status, gameId: party.gameId || null, difficulty: party.difficulty || this.rules.gates?.default || 'normal', members: list };
+    return { code, leaderId: party.leaderId, status: party.status, gameId: party.gameId || null, difficulty: party.difficulty || this.rules.gates?.default || 'normal', tier: Number(party.tier) || 1, members: list };
   }
 
   async playerPartyCode(playerId) {
@@ -112,6 +112,11 @@ export class PartyStore {
     if (!raw) throw new GameError('NOT_IN_PARTY', 'Vous n\'êtes pas dans ce groupe', 403);
     const m = { ...JSON.parse(raw), ...patch };
     await this.redis.hset(K.partyMembers(code), playerId, JSON.stringify(m));
+    await this.touch(code);
+  }
+
+  async setTier(code, tier) {
+    await this.redis.hset(K.party(code), 'tier', String(tier));
     await this.touch(code);
   }
 

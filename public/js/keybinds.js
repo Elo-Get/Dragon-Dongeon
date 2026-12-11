@@ -18,6 +18,7 @@ export const ACTIONS = [
   { id: 'inventory', label: 'Inventaire / équipement', group: 'Interface', def: ['KeyI', null] },
   { id: 'scoreboard', label: 'Tableau des scores (maintenir)', group: 'Interface', def: ['Tab', null] },
   { id: 'chat', label: 'Chat (si activé dans les options)', group: 'Interface', def: ['Enter', null] },
+  { id: 'minimap', label: 'Minimap (afficher / masquer)', group: 'Interface', def: ['KeyN', null] }, // N : même place en AZERTY et QWERTY
 ];
 
 const STORAGE = 'dragon-dongeon.keybinds.v2';

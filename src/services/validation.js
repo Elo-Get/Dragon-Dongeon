@@ -44,6 +44,10 @@ export const schemas = {
   partyClass: z.object({ cls: CLS }).strict(),
   partyReady: z.object({ ready: z.boolean() }).strict(),
   partyDifficulty: z.object({ difficulty: DIFFICULTY }).strict(),
+  partyTier: z.object({ tier: z.number().int().min(1).max(100) }).strict(),
+  enchant: z.object({ cls: CLS, slot: z.enum(['weapon', 'armor', 'relic']) }).strict(),
+  mastery: z.object({ cls: CLS, node: z.string().regex(/^[A-Za-z0-9-]{1,30}$/) }).strict(),
+  masteryReset: z.object({ cls: CLS }).strict(),
   chat: z.object({ text: z.string().trim().min(1).max(200) }).strict(),
   input: z.object({
     seq: z.number().int().nonnegative().optional(),
