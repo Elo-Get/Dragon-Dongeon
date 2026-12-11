@@ -1,0 +1,37 @@
+{
+  "name": "dragon-dongeon",
+  "version": "1.0.0",
+  "description": "Action-RPG 2D coopératif (1 à 4 joueurs) à serveur autoritaire — Node.js, Socket.IO, MongoDB, Redis",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server.js",
+    "public": "bash scripts/start-public.sh",
+    "public:stop": "docker compose --profile public down",
+    "dev": "STORAGE=memory node src/server.js",
+    "test": "node --test \"test/**/*.test.js\"",
+    "bench:tick": "node scripts/bench-tick.js",
+    "load:realtime": "node scripts/loadtest-realtime.js",
+    "load:rest": "node scripts/loadtest-rest.js",
+    "volumetrie": "node scripts/volumetrie.js",
+    "replay": "node scripts/replay.js",
+    "rebuild:leaderboards": "node scripts/rebuild-leaderboards.js",
+    "create-admin": "node scripts/create-admin.js"
+  },
+  "dependencies": {
+    "@socket.io/redis-adapter": "^8.3.0",
+    "bcryptjs": "^2.4.3",
+    "express": "^4.21.2",
+    "ioredis": "^5.4.2",
+    "jsonwebtoken": "^9.0.2",
+    "mongodb": "^6.12.0",
+    "pino": "^9.6.0",
+    "socket.io": "^4.8.1",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "autocannon": "^8.0.0",
+    "socket.io-client": "^4.8.1"
+  }
+}

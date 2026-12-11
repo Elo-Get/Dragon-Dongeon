@@ -1,0 +1,314 @@
+{
+  "combat": {
+    "defenseFactor": 5,
+    "minDamage": 1
+  },
+  "progression": {
+    "maxLevel": 20,
+    "xpCoefficient": 100,
+    "roomBonusXp": 50,
+    "ultimateLevels": [
+      6,
+      11,
+      16
+    ],
+    "evolutionLevels": [
+      8,
+      15
+    ],
+    "evolutionStatBonus": [
+      0,
+      0.06,
+      0.12
+    ]
+  },
+  "player": {
+    "speed": 4,
+    "radius": 0.3,
+    "pushStrength": 0.6
+  },
+  "projectileRadius": {
+    "arrow": 0.12,
+    "volley": 0.12,
+    "pierce": 0.14,
+    "orb": 0.18,
+    "fireball": 0.3,
+    "ash": 0.15,
+    "holy": 0.18,
+    "ember": 0.25,
+    "soul": 0.16,
+    "dagger": 0.12
+  },
+  "simulation": {
+    "tickRate": 20,
+    "doorWaitSeconds": 30
+  },
+  "dungeon": {
+    "rooms": 4,
+    "tileSize": 32,
+    "room": {
+      "width": 20,
+      "height": 15
+    },
+    "bossRoom": {
+      "width": 24,
+      "height": 18
+    },
+    "obstacles": {
+      "min": 3,
+      "max": 8,
+      "maxWidth": 3,
+      "maxHeight": 3
+    },
+    "safeZoneWidth": 4
+  },
+  "loot": {
+    "perRoom": 2,
+    "boss": 3,
+    "bossMinRarity": "rare",
+    "consumableSplit": {
+      "potion-soin": 0.5,
+      "elixir-force": 0.5
+    },
+    "materials": {
+      "salle": {
+        "eclat-braise": [
+          1,
+          2
+        ]
+      },
+      "boss": {
+        "eclat-braise": [
+          3,
+          4
+        ],
+        "coeur-gardien": 0.5
+      }
+    }
+  },
+  "crafting": {
+    "fuseCount": 3,
+    "costs": {
+      "commun": {
+        "gold": 30,
+        "eclat-braise": 1
+      },
+      "rare": {
+        "gold": 100,
+        "eclat-braise": 3
+      },
+      "epique": {
+        "gold": 300,
+        "eclat-braise": 6
+      },
+      "legendaire": {
+        "gold": 800,
+        "eclat-braise": 10,
+        "coeur-gardien": 1
+      }
+    }
+  },
+  "inventory": {
+    "slots": 30,
+    "stackMax": 10
+  },
+  "economy": {
+    "sellRatio": 0.4,
+    "merchantRarities": [
+      "commun",
+      "rare"
+    ],
+    "merchantTypes": [
+      "weapon",
+      "armor",
+      "consumable"
+    ]
+  },
+  "coop": {
+    "minPlayers": 1,
+    "maxPlayers": 4,
+    "inviteCodeLength": 6,
+    "inviteTtlSeconds": 600,
+    "reviveRatio": 0.5,
+    "reconnectWindowSeconds": 60
+  },
+  "score": {
+    "perKill": 10,
+    "perRoom": 100,
+    "boss": 500,
+    "durationDivisor": 2
+  },
+  "starter": {
+    "gold": 100,
+    "inventory": [
+      {
+        "itemId": "potion-soin",
+        "qty": 3
+      }
+    ],
+    "equipment": {
+      "guerrier": {
+        "weapon": "epee-fer",
+        "armor": "cotte-mailles"
+      },
+      "mage": {
+        "weapon": "baton-chene",
+        "armor": "robe-lin"
+      },
+      "archer": {
+        "weapon": "arc-court",
+        "armor": "veste-cuir"
+      },
+      "assassin": {
+        "weapon": "dagues-fer",
+        "armor": "tunique-sombre"
+      },
+      "necromancien": {
+        "weapon": "grimoire-os",
+        "armor": "linceul"
+      }
+    }
+  },
+  "limits": {
+    "chatMaxLength": 200,
+    "chatMessages": 5,
+    "chatWindowSeconds": 10,
+    "inputsPerSecond": 30
+  },
+  "sessions": {
+    "ttlSeconds": 86400,
+    "presenceTtlSeconds": 30,
+    "presenceHeartbeatSeconds": 10,
+    "weeklyLeaderboardTtlWeeks": 12
+  },
+  "gates": {
+    "ranks": [
+      "E",
+      "D",
+      "C",
+      "B",
+      "A",
+      "S"
+    ],
+    "def": {
+      "E": {
+        "name": "Portail E",
+        "factor": 0.8,
+        "count": 0.75,
+        "loot": 0.7,
+        "color": "#7d8bb5"
+      },
+      "D": {
+        "name": "Portail D",
+        "factor": 1.0,
+        "count": 1.0,
+        "loot": 1.0,
+        "color": "#3ea6ff"
+      },
+      "C": {
+        "name": "Portail C",
+        "factor": 1.2,
+        "count": 1.1,
+        "loot": 1.35,
+        "color": "#33d6a6"
+      },
+      "B": {
+        "name": "Portail B",
+        "factor": 1.45,
+        "count": 1.25,
+        "loot": 1.8,
+        "color": "#b26bff"
+      },
+      "A": {
+        "name": "Portail A",
+        "factor": 1.75,
+        "count": 1.4,
+        "loot": 2.4,
+        "color": "#ff8a2e"
+      },
+      "S": {
+        "name": "Portail S",
+        "factor": 2.15,
+        "count": 1.6,
+        "loot": 3.2,
+        "color": "#ff2e63"
+      }
+    },
+    "exits": [
+      2,
+      3
+    ],
+    "difficulties": {
+      "facile": {
+        "name": "Facile",
+        "desc": "Surtout des portails E et D.",
+        "start": "E",
+        "weights": {
+          "E": 42,
+          "D": 34,
+          "C": 17,
+          "B": 6,
+          "A": 1,
+          "S": 0
+        }
+      },
+      "normal": {
+        "name": "Normal",
+        "desc": "Équilibré : quelques portails B et A.",
+        "start": "D",
+        "weights": {
+          "E": 15,
+          "D": 30,
+          "C": 28,
+          "B": 17,
+          "A": 8,
+          "S": 2
+        }
+      },
+      "difficile": {
+        "name": "Difficile",
+        "desc": "Portails C à A fréquents, S possibles.",
+        "start": "C",
+        "weights": {
+          "E": 3,
+          "D": 12,
+          "C": 25,
+          "B": 30,
+          "A": 20,
+          "S": 10
+        }
+      },
+      "cauchemar": {
+        "name": "Cauchemar",
+        "desc": "Portails A et S très fréquents. Butin maximal.",
+        "start": "B",
+        "weights": {
+          "E": 0,
+          "D": 3,
+          "C": 12,
+          "B": 25,
+          "A": 35,
+          "S": 25
+        }
+      }
+    },
+    "default": "normal"
+  },
+  "summons": {
+    "shadow": {
+      "name": "Soldat de l'ombre",
+      "radius": 0.3,
+      "speed": 4.4,
+      "range": 1.1,
+      "cadence": 0.8
+    },
+    "knight": {
+      "name": "Chevalier de l'ombre",
+      "radius": 0.45,
+      "speed": 4.0,
+      "range": 1.6,
+      "cadence": 1.0,
+      "arc": 140
+    }
+  }
+}

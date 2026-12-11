@@ -1,0 +1,150 @@
+// Butin individuel (section 8) et inventaire de 30 emplacements.
+import { GameError } from './errors.js';
+
+/**
+ * Table de rareté pour un contexte ('salle' ou 'boss').
+ * multiplicateurButinRare multiplie les chances rare et supérieures ; le commun prend le reste.
+ * Si les chances rare+ dépassent 100 %, elles sont renormalisées (commun = 0).
+ */
+export function rarityWeights(data, context, rareMult = 1) {
+  const key = context === 'boss' ? 'chanceBoss' : 'chanceSalle';
+  const w = {};
+  let rarePlus = 0;
+  for (const r of data.items.rarityOrder) {
+    if (r === 'commun') continue;
+    w[r] = data.items.rarities[r][key] * rareMult;
+    rarePlus += w[r];
+  }
+  if (rarePlus >= 1) {
+    for (const r of Object.keys(w)) w[r] /= rarePlus;
+    return { commun: 0, ...w };
+  }
+  return { commun: 1 - rarePlus, ...w };
+}
+
+function rarityAtLeast(data, rarity, min) {
+  const order = data.items.rarityOrder;
+  return order.indexOf(rarity) >= order.indexOf(min);
+}
+
+/** Tire un objet pour un joueur d'une classe donnée. Les consommables sont toujours communs. */
+export function rollItem(rng, data, cls, context, rareMult = 1, opts = {}) {
+  const type = opts.forceEquipment
+    ? rng.weighted({ weapon: data.items.typeWeights.weapon, armor: data.items.typeWeights.armor })
+    : rng.weighted(data.items.typeWeights);
+  if (type === 'consumable') {
+    return rng.weighted(data.rules.loot.consumableSplit);
+  }
+  let weights = rarityWeights(data, context, rareMult);
+  if (opts.minRarity) {
+    weights = Object.fromEntries(Object.entries(weights).filter(([r]) => rarityAtLeast(data, r, opts.minRarity)));
+  }
+  const rarity = rng.weighted(weights);
+  return data.equipmentBy[cls][type][rarity].id;
+}
+
+/**
+ * Butin d'un joueur à la fin d'une salle : 2 objets (3 après le boss, dont au moins un rare ou mieux).
+ */
+export function rollLoot(rng, data, cls, context, rareMult = 1) {
+  const n = context === 'boss' ? data.rules.loot.boss : data.rules.loot.perRoom;
+  const items = [];
+  for (let i = 0; i < n; i++) items.push(rollItem(rng, data, cls, context, rareMult));
+  if (context === 'boss') {
+    const min = data.rules.loot.bossMinRarity;
+    const ok = items.some((id) => {
+      const it = data.itemsById.get(id);
+      return it.type !== 'consumable' && rarityAtLeast(data, it.rarity, min);
+    });
+    if (!ok) {
+      items[n - 1] = rollItem(rng, data, cls, context, rareMult, { forceEquipment: true, minRarity: min });
+    }
+  }
+  return items;
+}
+
+/**
+ * Matériaux de fusion gagnés en fin de salle (en plus des objets) :
+ * [min, max] = quantité aléatoire, nombre < 1 = probabilité d'en obtenir un.
+ */
+export function rollMaterials(rng, data, context, mult = 1) {
+  const table = data.rules.loot.materials?.[context] ?? {};
+  const out = [];
+  for (const [id, spec] of Object.entries(table)) {
+    let n;
+    if (Array.isArray(spec)) n = Math.max(spec[0] > 0 ? 1 : 0, Math.round((spec[0] + Math.floor(rng.next() * (spec[1] - spec[0] + 1))) * mult));
+    else n = rng.next() < Math.min(1, spec * mult) ? 1 : 0;
+    for (let i = 0; i < n; i++) out.push(id);
+  }
+  return out;
+}
+
+// ---------- Inventaire ----------
+
+export function stackMax(item, data) {
+  return item.type === 'consumable' || item.type === 'material' ? data.rules.inventory.stackMax : 1;
+}
+
+export function sellValue(item, data) {
+  return Math.floor(item.value * data.rules.economy.sellRatio);
+}
+
+export function countItem(inventory, itemId) {
+  return inventory.filter((s) => s.itemId === itemId).reduce((s, x) => s + x.qty, 0);
+}
+
+/**
+ * Ajoute qty exemplaires. Retourne un nouvel inventaire, la quantité ajoutée
+ * et la monnaie obtenue par conversion de ce qui ne rentre pas (valeur de rachat).
+ */
+export function addItem(inventory, itemId, qty, data, { convertOverflow = true } = {}) {
+  const item = data.itemsById.get(itemId);
+  if (!item) throw new GameError('UNKNOWN_ITEM', `Objet inconnu : ${itemId}`);
+  const inv = inventory.map((s) => ({ ...s }));
+  const max = stackMax(item, data);
+  let left = qty;
+  if (max > 1) {
+    for (const slot of inv) {
+      if (left === 0) break;
+      if (slot.itemId === itemId && slot.qty < max) {
+        const add = Math.min(max - slot.qty, left);
+        slot.qty += add;
+        left -= add;
+      }
+    }
+  }
+  while (left > 0 && inv.length < data.rules.inventory.slots) {
+    const add = Math.min(max, left);
+    inv.push({ itemId, qty: add });
+    left -= add;
+  }
+  if (left > 0 && !convertOverflow) {
+    throw new GameError('INVENTORY_FULL', 'Inventaire plein', 409);
+  }
+  return { inventory: inv, added: qty - left, convertedGold: left * sellValue(item, data), overflow: left };
+}
+
+export function removeFromSlot(inventory, slotIndex, qty = 1) {
+  const slot = inventory[slotIndex];
+  if (!slot) throw new GameError('BAD_SLOT', 'Emplacement vide ou inexistant');
+  if (!Number.isInteger(qty) || qty < 1 || qty > slot.qty) throw new GameError('BAD_QTY', 'Quantité invalide');
+  const inv = inventory.map((s) => ({ ...s }));
+  inv[slotIndex].qty -= qty;
+  if (inv[slotIndex].qty === 0) inv.splice(slotIndex, 1);
+  return { inventory: inv, itemId: slot.itemId };
+}
+
+/** Retire qty exemplaires d'un objet, où qu'ils soient. */
+export function consumeItem(inventory, itemId, qty) {
+  if (countItem(inventory, itemId) < qty) throw new GameError('NOT_ENOUGH', 'Quantité insuffisante');
+  const inv = inventory.map((s) => ({ ...s }));
+  let left = qty;
+  for (let i = inv.length - 1; i >= 0 && left > 0; i--) {
+    if (inv[i].itemId !== itemId) continue;
+    const take = Math.min(inv[i].qty, left);
+    inv[i].qty -= take;
+    left -= take;
+    if (inv[i].qty === 0) inv.splice(i, 1);
+  }
+  return inv;
+}

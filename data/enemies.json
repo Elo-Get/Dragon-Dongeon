@@ -1,0 +1,38 @@
+{
+  "types": {
+    "brulegriffe": { "name": "Brûlegriffe", "behavior": "melee", "pv": 40, "attaque": 12, "defense": 3, "range": 1.2, "cadence": 1.2, "xp": 15, "or": 5, "speed": 3, "radius": 0.4 },
+    "archerCendre": { "name": "Archer cendré", "behavior": "ranged", "pv": 30, "attaque": 10, "defense": 1, "range": 6, "cadence": 2, "xp": 20, "or": 7, "speed": 2.6, "radius": 0.38, "keepMin": 4, "keepMax": 6, "projectileSpeed": 8 },
+    "pretreCendres": { "name": "Prêtre des cendres", "behavior": "support", "pv": 35, "attaque": 6, "defense": 2, "range": 5, "cadence": 3, "xp": 25, "or": 10, "speed": 2.2, "radius": 0.38, "healRatio": 0.15, "projectileSpeed": 7 }
+  },
+  "rooms": [
+    { "brulegriffe": 4, "archerCendre": 2, "pretreCendres": 0 },
+    { "brulegriffe": 4, "archerCendre": 3, "pretreCendres": 1 },
+    { "brulegriffe": 4, "archerCendre": 4, "pretreCendres": 2 },
+    { "brulegriffe": 5, "archerCendre": 4, "pretreCendres": 3 }
+  ],
+  "roomFactor": { "perRoom": 0.3 },
+  "boss": {
+    "name": "Gardien des Braises",
+    "pv": 800,
+    "attaque": 25,
+    "defense": 8,
+    "radius": 0.9,
+    "speed": 2.2,
+    "xp": 300,
+    "or": 200,
+    "phase2Threshold": 0.5,
+    "phase2SpeedBonus": 0.3,
+    "summonFactorRoom": 4,
+    "phases": {
+      "1": [
+        { "id": "charge", "multiplier": 1, "interval": 5, "chargeSpeed": 9, "maxDuration": 1.2, "hitRange": 1.4 },
+        { "id": "salve", "multiplier": 0.6, "interval": 4, "projectiles": 3, "spread": 30, "speed": 7, "range": 12 }
+      ],
+      "2": [
+        { "id": "charge", "multiplier": 1, "interval": 4, "chargeSpeed": 11.7, "maxDuration": 1.2, "hitRange": 1.4 },
+        { "id": "nova", "multiplier": 1.5, "interval": 8, "telegraph": 1.5, "radius": 3.5 },
+        { "id": "invocation", "interval": 15, "count": 2, "type": "brulegriffe" }
+      ]
+    }
+  }
+}

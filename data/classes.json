@@ -1,0 +1,1280 @@
+{
+  "guerrier": {
+    "name": "Guerrier",
+    "role": "Mêlée : le plus de dégâts et le plus résistant, mais doit aller au contact",
+    "base": {
+      "pv": 140,
+      "attaque": 14,
+      "defense": 7
+    },
+    "growth": {
+      "pv": 14,
+      "attaque": 1.5,
+      "defense": 0.6
+    },
+    "basicAttack": {
+      "type": "melee",
+      "range": 1.6,
+      "cadence": 0.6,
+      "multiplier": 1.1,
+      "arc": 120
+    },
+    "skills": [
+      {
+        "id": "coupPuissant",
+        "slot": "q",
+        "name": "Coup puissant",
+        "icon": "⚔️",
+        "desc": "Large coup d'épée devant soi.",
+        "type": "arc",
+        "range": 2.3,
+        "arc": 110,
+        "maxRank": 5,
+        "cooldown": [
+          6,
+          5.5,
+          5,
+          4.5,
+          4
+        ],
+        "multiplier": [
+          1.8,
+          2.1,
+          2.4,
+          2.7,
+          3.0
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Fendoir runique",
+            "icon": "🗡️",
+            "desc": "Coup tournant très large (150°).",
+            "power": 1.15,
+            "set": {
+              "arc": 150,
+              "range": 2.6
+            }
+          },
+          {
+            "level": 15,
+            "name": "Brise-montagne",
+            "icon": "💥",
+            "desc": "Onde de choc qui fauche tout devant et sur les côtés (200°).",
+            "power": 1.2,
+            "cdr": 0.85,
+            "set": {
+              "arc": 200,
+              "range": 3
+            }
+          }
+        ]
+      },
+      {
+        "id": "criDeGuerre",
+        "slot": "w",
+        "name": "Cri de guerre",
+        "icon": "📯",
+        "desc": "Réduit les dégâts subis par tout le groupe.",
+        "type": "groupBuff",
+        "maxRank": 5,
+        "cooldown": [
+          16,
+          15,
+          14,
+          13,
+          12
+        ],
+        "damageReduction": [
+          0.2,
+          0.25,
+          0.3,
+          0.35,
+          0.4
+        ],
+        "duration": [
+          4,
+          4.5,
+          5,
+          5.5,
+          6
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Cri du Titan",
+            "icon": "🦁",
+            "desc": "Réduit les dégâts subis et soigne le groupe (10 % des PV max).",
+            "power": 1.1,
+            "set": {
+              "heal": 0.1
+            }
+          },
+          {
+            "level": 15,
+            "name": "Rugissement du Dragon",
+            "icon": "🐉",
+            "desc": "Soigne le groupe (20 %), réduit les dégâts et étourdit les ennemis proches.",
+            "power": 1.15,
+            "set": {
+              "heal": 0.2,
+              "shoutRadius": 3,
+              "shoutStun": 0.8
+            }
+          }
+        ]
+      },
+      {
+        "id": "charge",
+        "slot": "e",
+        "name": "Charge",
+        "icon": "🐂",
+        "desc": "Fonce vers la visée, blesse et étourdit les ennemis traversés.",
+        "type": "dash",
+        "range": 4.5,
+        "speed": 16,
+        "hitRadius": 1.0,
+        "maxRank": 5,
+        "cooldown": [
+          11,
+          10,
+          9,
+          8,
+          7
+        ],
+        "multiplier": [
+          1.0,
+          1.2,
+          1.4,
+          1.6,
+          1.8
+        ],
+        "stun": [
+          0.8,
+          0.9,
+          1.0,
+          1.1,
+          1.2
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Charge du bélier",
+            "icon": "🐏",
+            "desc": "Charge plus longue et plus violente.",
+            "power": 1.15,
+            "set": {
+              "range": 5.5
+            }
+          },
+          {
+            "level": 15,
+            "name": "Charge sismique",
+            "icon": "🌋",
+            "desc": "Charge dévastatrice terminée par une onde sismique qui étourdit autour de soi.",
+            "power": 1.2,
+            "cdr": 0.85,
+            "set": {
+              "range": 6,
+              "endRadius": 2
+            }
+          }
+        ]
+      },
+      {
+        "id": "tourbillon",
+        "slot": "r",
+        "name": "Tourbillon",
+        "icon": "🌪️",
+        "desc": "Ultime : tournoie et frappe tout ce qui l'entoure.",
+        "type": "spin",
+        "radius": 2.4,
+        "tickEvery": 0.4,
+        "maxRank": 3,
+        "cooldown": [
+          40,
+          34,
+          28
+        ],
+        "multiplier": [
+          0.9,
+          1.15,
+          1.4
+        ],
+        "duration": [
+          2.4,
+          2.8,
+          3.2
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Tempête d'acier",
+            "icon": "⚙️",
+            "desc": "Tourbillon plus large.",
+            "power": 1.15,
+            "set": {
+              "radius": 2.9
+            }
+          },
+          {
+            "level": 15,
+            "name": "Cyclone écarlate",
+            "icon": "🌀",
+            "desc": "Tourbillon immense et plus rapide.",
+            "power": 1.2,
+            "set": {
+              "radius": 3.3,
+              "tickEvery": 0.3
+            }
+          }
+        ]
+      }
+    ],
+    "skins": [
+      {
+        "id": "chevalier",
+        "name": "Chevalier d'acier",
+        "level": 1
+      },
+      {
+        "id": "templier",
+        "name": "Templier des Braises",
+        "level": 5
+      },
+      {
+        "id": "berserker",
+        "name": "Berserker du Nord",
+        "level": 10
+      }
+    ],
+    "titles": [
+      "Guerrier",
+      "Chevalier runique",
+      "Seigneur de guerre"
+    ]
+  },
+  "mage": {
+    "name": "Mage",
+    "role": "Dégâts de zone et contrôle à distance, fragile",
+    "base": {
+      "pv": 78,
+      "attaque": 11,
+      "defense": 2
+    },
+    "growth": {
+      "pv": 7,
+      "attaque": 1.15,
+      "defense": 0.25
+    },
+    "basicAttack": {
+      "type": "projectile",
+      "range": 7,
+      "cadence": 0.75,
+      "multiplier": 0.85,
+      "speed": 11
+    },
+    "skills": [
+      {
+        "id": "bouleDeFeu",
+        "slot": "q",
+        "name": "Boule de feu",
+        "icon": "🔥",
+        "desc": "Projectile qui explose en zone.",
+        "type": "explosive",
+        "range": 7,
+        "radius": 2,
+        "speed": 9,
+        "maxRank": 5,
+        "cooldown": [
+          5,
+          4.5,
+          4,
+          3.5,
+          3
+        ],
+        "multiplier": [
+          1.7,
+          1.95,
+          2.2,
+          2.45,
+          2.7
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Boule infernale",
+            "icon": "☀️",
+            "desc": "Explosion plus large.",
+            "power": 1.15,
+            "set": {
+              "radius": 2.5
+            }
+          },
+          {
+            "level": 15,
+            "name": "Pluie de comètes",
+            "icon": "🌠",
+            "desc": "Trois comètes en éventail.",
+            "power": 1.1,
+            "cdr": 0.9,
+            "set": {
+              "radius": 2.5,
+              "count": 3,
+              "spread": 24
+            }
+          }
+        ]
+      },
+      {
+        "id": "bouclierArcanique",
+        "slot": "w",
+        "name": "Bouclier arcanique",
+        "icon": "🔷",
+        "desc": "Bouclier qui absorbe une part des PV max.",
+        "type": "shield",
+        "duration": 5,
+        "maxRank": 5,
+        "cooldown": [
+          14,
+          13,
+          12,
+          11,
+          10
+        ],
+        "absorbRatio": [
+          0.2,
+          0.25,
+          0.3,
+          0.35,
+          0.4
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Égide prismatique",
+            "icon": "💠",
+            "desc": "Bouclier plus solide et plus long.",
+            "power": 1.2,
+            "set": {
+              "duration": 6
+            }
+          },
+          {
+            "level": 15,
+            "name": "Égide astrale",
+            "icon": "🌌",
+            "desc": "Protège aussi tout le groupe.",
+            "power": 1.2,
+            "set": {
+              "duration": 6,
+              "group": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "novaDeGivre",
+        "slot": "e",
+        "name": "Nova de givre",
+        "icon": "❄️",
+        "desc": "Onde de glace autour de soi : dégâts et ralentissement de 50 %.",
+        "type": "frostNova",
+        "radius": 3.2,
+        "slow": 0.5,
+        "maxRank": 5,
+        "cooldown": [
+          10,
+          9.5,
+          9,
+          8.5,
+          8
+        ],
+        "multiplier": [
+          0.7,
+          0.85,
+          1.0,
+          1.15,
+          1.3
+        ],
+        "slowDuration": [
+          1.5,
+          1.75,
+          2,
+          2.25,
+          2.5
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Blizzard",
+            "icon": "🌨️",
+            "desc": "Onde de glace plus large.",
+            "power": 1.15,
+            "set": {
+              "radius": 3.8
+            }
+          },
+          {
+            "level": 15,
+            "name": "Zéro absolu",
+            "icon": "🧊",
+            "desc": "Gèle sur place les ennemis touchés (1 s), puis les ralentit.",
+            "power": 1.2,
+            "set": {
+              "radius": 4.2,
+              "freeze": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "meteore",
+        "slot": "r",
+        "name": "Météore",
+        "icon": "☄️",
+        "desc": "Ultime : un météore s'écrase sur la zone visée après 1 s.",
+        "type": "meteor",
+        "range": 8,
+        "radius": 3,
+        "delay": 1,
+        "maxRank": 3,
+        "cooldown": [
+          35,
+          30,
+          25
+        ],
+        "multiplier": [
+          2.5,
+          3.2,
+          4.0
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Pluie de météores",
+            "icon": "🌑",
+            "desc": "Trois météores autour de la zone visée.",
+            "power": 1.1,
+            "set": {
+              "count": 3
+            }
+          },
+          {
+            "level": 15,
+            "name": "Apocalypse",
+            "icon": "🔥",
+            "desc": "Cinq météores géants.",
+            "power": 1.2,
+            "set": {
+              "count": 5,
+              "radius": 3.4
+            }
+          }
+        ]
+      }
+    ],
+    "skins": [
+      {
+        "id": "erudit",
+        "name": "Érudit d'azur",
+        "level": 1
+      },
+      {
+        "id": "pyromancien",
+        "name": "Pyromancien",
+        "level": 5
+      },
+      {
+        "id": "necromant",
+        "name": "Nécromant",
+        "level": 10
+      }
+    ],
+    "titles": [
+      "Mage",
+      "Archimage",
+      "Mage du Néant"
+    ]
+  },
+  "archer": {
+    "name": "Archer",
+    "role": "Dégâts soutenus à distance, très mobile",
+    "base": {
+      "pv": 85,
+      "attaque": 11,
+      "defense": 3
+    },
+    "growth": {
+      "pv": 8,
+      "attaque": 1.15,
+      "defense": 0.35
+    },
+    "basicAttack": {
+      "type": "projectile",
+      "range": 8,
+      "cadence": 0.65,
+      "multiplier": 0.85,
+      "speed": 12
+    },
+    "skills": [
+      {
+        "id": "tirPrecis",
+        "slot": "q",
+        "name": "Tir précis",
+        "icon": "🎯",
+        "desc": "Flèche perforante qui traverse les ennemis.",
+        "type": "piercing",
+        "range": 9,
+        "speed": 16,
+        "maxRank": 5,
+        "cooldown": [
+          4,
+          3.6,
+          3.2,
+          2.8,
+          2.5
+        ],
+        "multiplier": [
+          1.5,
+          1.75,
+          2.0,
+          2.25,
+          2.5
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Flèches jumelles",
+            "icon": "🏹",
+            "desc": "Deux flèches perforantes.",
+            "power": 0.8,
+            "set": {
+              "count": 2,
+              "spread": 8
+            }
+          },
+          {
+            "level": 15,
+            "name": "Tir du faucon",
+            "icon": "🦅",
+            "desc": "Trois flèches perforantes très rapides.",
+            "power": 0.85,
+            "set": {
+              "count": 3,
+              "spread": 10,
+              "speed": 20
+            }
+          }
+        ]
+      },
+      {
+        "id": "pluieDeFleches",
+        "slot": "w",
+        "name": "Pluie de flèches",
+        "icon": "🌧️",
+        "desc": "3 salves de flèches sur la zone visée.",
+        "type": "rain",
+        "range": 8,
+        "radius": 2.6,
+        "impacts": 3,
+        "interval": 0.7,
+        "maxRank": 5,
+        "cooldown": [
+          12,
+          11,
+          10,
+          9,
+          8
+        ],
+        "multiplier": [
+          0.8,
+          0.95,
+          1.1,
+          1.25,
+          1.4
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Déluge",
+            "icon": "⛈️",
+            "desc": "4 salves sur une zone plus large.",
+            "power": 1.1,
+            "set": {
+              "impacts": 4,
+              "radius": 3
+            }
+          },
+          {
+            "level": 15,
+            "name": "Ciel d'acier",
+            "icon": "🌩️",
+            "desc": "5 salves sur une très large zone.",
+            "power": 1.15,
+            "set": {
+              "impacts": 5,
+              "radius": 3.4
+            }
+          }
+        ]
+      },
+      {
+        "id": "roulade",
+        "slot": "e",
+        "name": "Roulade",
+        "icon": "💨",
+        "desc": "Roulade dans la direction du déplacement, puis cadence de tir +40 %.",
+        "type": "roll",
+        "range": 3.5,
+        "speed": 14,
+        "haste": 0.4,
+        "maxRank": 5,
+        "cooldown": [
+          10,
+          9,
+          8,
+          7,
+          6
+        ],
+        "hasteDuration": [
+          2,
+          2.5,
+          3,
+          3.5,
+          4
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Pas du vent",
+            "icon": "🍃",
+            "desc": "Roulade plus longue, cadence +50 %.",
+            "cdr": 0.9,
+            "set": {
+              "range": 4.2,
+              "haste": 0.5
+            }
+          },
+          {
+            "level": 15,
+            "name": "Pas de l'ombre",
+            "icon": "🌑",
+            "desc": "Bond d'ombre, cadence +60 %.",
+            "cdr": 0.8,
+            "set": {
+              "range": 5,
+              "haste": 0.6
+            }
+          }
+        ]
+      },
+      {
+        "id": "volee",
+        "slot": "r",
+        "name": "Volée",
+        "icon": "🏹",
+        "desc": "Ultime : un éventail de flèches devant soi.",
+        "type": "volley",
+        "range": 9,
+        "speed": 14,
+        "spread": 70,
+        "maxRank": 3,
+        "cooldown": [
+          30,
+          26,
+          22
+        ],
+        "multiplier": [
+          1.1,
+          1.35,
+          1.6
+        ],
+        "arrows": [
+          7,
+          9,
+          11
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Tempête de flèches",
+            "icon": "🌪️",
+            "desc": "Deux volées successives.",
+            "power": 1.1,
+            "set": {
+              "waves": 2
+            }
+          },
+          {
+            "level": 15,
+            "name": "Ouragan d'acier",
+            "icon": "☄️",
+            "desc": "Trois volées très larges.",
+            "power": 1.15,
+            "set": {
+              "waves": 3,
+              "spread": 100
+            }
+          }
+        ]
+      }
+    ],
+    "skins": [
+      {
+        "id": "rodeur",
+        "name": "Rôdeur sylvain",
+        "level": 1
+      },
+      {
+        "id": "chasseresse",
+        "name": "Chasseresse des dunes",
+        "level": 5
+      },
+      {
+        "id": "ombre",
+        "name": "Lame de l'ombre",
+        "level": 10
+      }
+    ],
+    "titles": [
+      "Archer",
+      "Rôdeur d'élite",
+      "Œil du Faucon"
+    ]
+  },
+  "assassin": {
+    "name": "Assassin",
+    "role": "Explosion de dégâts au corps à corps, furtif et insaisissable",
+    "titles": [
+      "Assassin",
+      "Lame fantôme",
+      "Faucheur de l'ombre"
+    ],
+    "base": {
+      "pv": 102,
+      "attaque": 13,
+      "defense": 4
+    },
+    "growth": {
+      "pv": 10,
+      "attaque": 1.4,
+      "defense": 0.5
+    },
+    "basicAttack": {
+      "type": "melee",
+      "range": 1.4,
+      "cadence": 0.5,
+      "multiplier": 0.8,
+      "arc": 100,
+      "lifesteal": 0.2
+    },
+    "skills": [
+      {
+        "id": "laceration",
+        "slot": "q",
+        "name": "Lacération",
+        "icon": "🗡️",
+        "desc": "Double entaille rapide dans un arc étroit.",
+        "type": "arc",
+        "range": 1.8,
+        "arc": 80,
+        "maxRank": 5,
+        "cooldown": [
+          4.5,
+          4,
+          3.5,
+          3,
+          2.5
+        ],
+        "multiplier": [
+          1.6,
+          1.9,
+          2.2,
+          2.5,
+          2.8
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Croc jumeau",
+            "icon": "⚔️",
+            "desc": "Entaille plus large et plus longue.",
+            "power": 1.15,
+            "set": {
+              "arc": 110,
+              "range": 2.0
+            }
+          },
+          {
+            "level": 15,
+            "name": "Entaille du Néant",
+            "icon": "🌘",
+            "desc": "Une lame de néant fauche tout devant soi.",
+            "power": 1.25,
+            "cdr": 0.85,
+            "set": {
+              "arc": 150,
+              "range": 2.4
+            }
+          }
+        ]
+      },
+      {
+        "id": "furtivite",
+        "slot": "w",
+        "name": "Furtivité",
+        "icon": "🫥",
+        "desc": "Disparaît : les ennemis vous perdent de vue, vitesse d'attaque accrue ; le prochain coup est une embuscade.",
+        "type": "stealth",
+        "haste": 0.3,
+        "maxRank": 5,
+        "cooldown": [
+          16,
+          15,
+          14,
+          13,
+          12
+        ],
+        "duration": [
+          2.5,
+          3,
+          3.5,
+          4,
+          4.5
+        ],
+        "ambush": [
+          1.5,
+          1.75,
+          2,
+          2.25,
+          2.5
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Voile d'ombre",
+            "icon": "🌫️",
+            "desc": "Furtivité qui soigne de 8 % et accélère davantage.",
+            "cdr": 0.9,
+            "set": {
+              "haste": 0.4,
+              "heal": 0.08
+            }
+          },
+          {
+            "level": 15,
+            "name": "Disparition",
+            "icon": "🌑",
+            "desc": "Soin de 15 % ; l'embuscade explose autour de la cible.",
+            "cdr": 0.8,
+            "set": {
+              "haste": 0.5,
+              "heal": 0.15,
+              "ambushRadius": 2.2
+            }
+          }
+        ]
+      },
+      {
+        "id": "pasOmbre",
+        "slot": "e",
+        "name": "Pas de l'ombre",
+        "icon": "💨",
+        "desc": "Traverse les ennemis en un éclair et les lacère au passage.",
+        "type": "dash",
+        "range": 4.5,
+        "speed": 22,
+        "hitRadius": 0.8,
+        "maxRank": 5,
+        "cooldown": [
+          11,
+          10,
+          9,
+          8,
+          7
+        ],
+        "multiplier": [
+          1.0,
+          1.2,
+          1.4,
+          1.6,
+          1.8
+        ],
+        "stun": [
+          0.2,
+          0.2,
+          0.25,
+          0.25,
+          0.3
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Lame filante",
+            "icon": "🌠",
+            "desc": "Pas de l'ombre plus long.",
+            "power": 1.15,
+            "set": {
+              "range": 5.5
+            }
+          },
+          {
+            "level": 15,
+            "name": "Éclipse",
+            "icon": "🌒",
+            "desc": "Très longue traversée, onde d'ombre à l'arrivée.",
+            "power": 1.25,
+            "set": {
+              "range": 6.5,
+              "endRadius": 2
+            }
+          }
+        ]
+      },
+      {
+        "id": "execution",
+        "slot": "r",
+        "name": "Exécution",
+        "icon": "☠️",
+        "desc": "Ultime : frappe d'ombre en ombre jusqu'à 4 ennemis proches ; dégâts +50 % sous 35 % de PV.",
+        "type": "flurry",
+        "range": 5,
+        "targets": 4,
+        "execute": 0.5,
+        "executeAt": 0.35,
+        "maxRank": 3,
+        "cooldown": [
+          40,
+          34,
+          28
+        ],
+        "multiplier": [
+          1.8,
+          2.3,
+          2.8
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Danse des lames",
+            "icon": "🌀",
+            "desc": "Jusqu'à 6 ennemis.",
+            "power": 1.1,
+            "set": {
+              "targets": 6
+            }
+          },
+          {
+            "level": 15,
+            "name": "Ballet funeste",
+            "icon": "🩸",
+            "desc": "Jusqu'à 8 ennemis, portée accrue.",
+            "power": 1.2,
+            "set": {
+              "targets": 8,
+              "range": 6.5
+            }
+          }
+        ]
+      }
+    ],
+    "skins": [
+      {
+        "id": "lame-grise",
+        "name": "Lame grise",
+        "level": 1
+      },
+      {
+        "id": "ombre-ecarlate",
+        "name": "Ombre écarlate",
+        "level": 5
+      },
+      {
+        "id": "spectre-violet",
+        "name": "Spectre violet",
+        "level": 10
+      }
+    ]
+  },
+  "necromancien": {
+    "name": "Nécromancien",
+    "role": "Invoque une armée d'ombres ; draine la vie de ses ennemis",
+    "titles": [
+      "Nécromancien",
+      "Seigneur des ombres",
+      "Monarque des ombres"
+    ],
+    "base": {
+      "pv": 88,
+      "attaque": 10,
+      "defense": 3
+    },
+    "growth": {
+      "pv": 8.5,
+      "attaque": 1.1,
+      "defense": 0.35
+    },
+    "basicAttack": {
+      "type": "projectile",
+      "range": 7.5,
+      "cadence": 0.8,
+      "multiplier": 0.8,
+      "speed": 10,
+      "proj": "soul"
+    },
+    "skills": [
+      {
+        "id": "traitAme",
+        "slot": "q",
+        "name": "Trait d'âme",
+        "icon": "👻",
+        "desc": "Projectile spectral qui traverse les ennemis.",
+        "type": "piercing",
+        "proj": "soul",
+        "range": 8,
+        "speed": 13,
+        "maxRank": 5,
+        "cooldown": [
+          5,
+          4.6,
+          4.2,
+          3.8,
+          3.4
+        ],
+        "multiplier": [
+          1.3,
+          1.55,
+          1.8,
+          2.05,
+          2.3
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Lance spectrale",
+            "icon": "🔱",
+            "desc": "Plus rapide et plus puissant.",
+            "power": 1.15,
+            "set": {
+              "speed": 16
+            }
+          },
+          {
+            "level": 15,
+            "name": "Torrent d'âmes",
+            "icon": "🌊",
+            "desc": "Trois traits d'âme en éventail.",
+            "power": 0.8,
+            "set": {
+              "count": 3,
+              "spread": 18,
+              "speed": 16
+            }
+          }
+        ]
+      },
+      {
+        "id": "leveToi",
+        "slot": "w",
+        "name": "Lève-toi !",
+        "icon": "💀",
+        "desc": "Invoque des soldats de l'ombre qui combattent à vos côtés.",
+        "type": "summon",
+        "kind": "shadow",
+        "maxRank": 5,
+        "cooldown": [
+          15,
+          14,
+          13,
+          12,
+          11
+        ],
+        "count": [
+          2,
+          2,
+          3,
+          3,
+          4
+        ],
+        "duration": [
+          10,
+          11,
+          12,
+          13,
+          14
+        ],
+        "multiplier": [
+          0.65,
+          0.72,
+          0.8,
+          0.88,
+          0.95
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Légion des ombres",
+            "icon": "⚰️",
+            "desc": "Un soldat de plus.",
+            "power": 1.1,
+            "set": {
+              "count": [
+                3,
+                3,
+                4,
+                4,
+                5
+              ]
+            }
+          },
+          {
+            "level": 15,
+            "name": "Armée des ombres",
+            "icon": "🏴",
+            "desc": "Deux soldats de plus, plus durables.",
+            "power": 1.2,
+            "set": {
+              "count": [
+                4,
+                4,
+                5,
+                5,
+                6
+              ],
+              "duration": [
+                14,
+                15,
+                16,
+                17,
+                18
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "drainAme",
+        "slot": "e",
+        "name": "Drain d'âme",
+        "icon": "🩸",
+        "desc": "Aspire la vie des ennemis autour de vous : 35 % des dégâts vous soignent.",
+        "type": "drain",
+        "radius": 2.8,
+        "lifesteal": 0.35,
+        "maxRank": 5,
+        "cooldown": [
+          10,
+          9.5,
+          9,
+          8.5,
+          8
+        ],
+        "multiplier": [
+          1.0,
+          1.2,
+          1.4,
+          1.6,
+          1.8
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Moisson",
+            "icon": "🌾",
+            "desc": "Rayon et soin accrus.",
+            "power": 1.1,
+            "set": {
+              "radius": 3.3,
+              "lifesteal": 0.45
+            }
+          },
+          {
+            "level": 15,
+            "name": "Festin des âmes",
+            "icon": "🕳️",
+            "desc": "Très large rayon, 60 % de soin, ralentit.",
+            "power": 1.2,
+            "set": {
+              "radius": 3.8,
+              "lifesteal": 0.6,
+              "slow": 0.4
+            }
+          }
+        ]
+      },
+      {
+        "id": "domaine",
+        "slot": "r",
+        "name": "Domaine du Monarque",
+        "icon": "👑",
+        "desc": "Ultime : terrifie les ennemis proches et invoque un chevalier de l'ombre.",
+        "type": "domain",
+        "kind": "knight",
+        "radius": 4,
+        "count": 1,
+        "maxRank": 3,
+        "cooldown": [
+          55,
+          48,
+          41
+        ],
+        "duration": [
+          12,
+          14,
+          16
+        ],
+        "multiplier": [
+          1.2,
+          1.5,
+          1.8
+        ],
+        "fear": [
+          1.2,
+          1.5,
+          1.8
+        ],
+        "evolutions": [
+          {
+            "level": 8,
+            "name": "Garde royale",
+            "icon": "🛡️",
+            "desc": "Deux chevaliers de l'ombre.",
+            "power": 1.1,
+            "set": {
+              "count": 2
+            }
+          },
+          {
+            "level": 15,
+            "name": "Monarque des ombres",
+            "icon": "🌌",
+            "desc": "Trois chevaliers, domaine immense.",
+            "power": 1.2,
+            "set": {
+              "count": 3,
+              "radius": 5.5
+            }
+          }
+        ]
+      }
+    ],
+    "skins": [
+      {
+        "id": "ossuaire",
+        "name": "Ossuaire",
+        "level": 1
+      },
+      {
+        "id": "liche",
+        "name": "Liche pâle",
+        "level": 5
+      },
+      {
+        "id": "monarque",
+        "name": "Monarque des ombres",
+        "level": 10
+      }
+    ]
+  }
+}

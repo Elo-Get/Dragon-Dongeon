@@ -1,0 +1,8 @@
+{
+  "multiplicateurDegats": 1.0,
+  "multiplicateurXP": 1.0,
+  "multiplicateurButinRare": 1.0,
+  "multiplicateurPVEnnemis": 1.0,
+  "pvEnnemisParJoueurSupp": 0.5,
+  "soinEntreSalles": 0.3
+}

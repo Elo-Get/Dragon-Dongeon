@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dragon&amp;Dongeon</title>
+  <link rel="preload" href="/fonts/PressStart2P-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div id="toasts"></div>
+
+  <!-- ================= Connexion ================= -->
+  <section id="screen-auth" class="screen active">
+    <div class="auth-card">
+      <h1 class="logo">Dragon<span>&amp;</span>Dongeon</h1>
+      <p class="tagline">Action-RPG coopératif — portails de rang E à S, 5 classes évolutives, 1 Gardien des Braises</p>
+      <form id="auth-form" autocomplete="on">
+        <label>Pseudo <input name="pseudo" required minlength="3" maxlength="16" pattern="[A-Za-z0-9_\-]{3,16}" autocomplete="username"></label>
+        <label>Mot de passe <input name="password" type="password" required minlength="8" maxlength="72" autocomplete="current-password"></label>
+        <div class="row">
+          <button type="submit" data-mode="login" class="primary">Se connecter</button>
+          <button type="submit" data-mode="register">Créer un compte</button>
+        </div>
+        <p class="hint">Pseudo de 3 à 16 caractères, mot de passe de 8 caractères minimum.</p>
+        <p id="auth-error" class="error"></p>
+      </form>
+    </div>
+  </section>
+
+  <!-- ================= Barre du haut (hub, et par-dessus la partie) ================= -->
+  <header class="topbar">
+    <h1 class="logo small">Dragon<span>&amp;</span>Dongeon</h1>
+    <nav id="tabs">
+      <button id="btn-back-game" class="back-game">⚔ Retour au jeu</button>
+      <button data-tab="play" class="active">Jouer</button>
+      <button data-tab="character">Personnage</button>
+      <button data-tab="merchant">Marchand</button>
+      <button data-tab="forge">Forge</button>
+      <button data-tab="leaderboard">Classements</button>
+      <button data-tab="options">Options</button>
+      <button data-tab="account">Compte</button>
+      <button data-tab="admin" id="tab-admin" hidden>Administration</button>
+    </nav>
+    <div class="who"><span id="hub-pseudo"></span> · <span class="gold" id="hub-gold"></span> <button id="btn-logout" class="link">Déconnexion</button></div>
+  </header>
+
+  <!-- ================= Hub ================= -->
+  <section id="screen-hub" class="screen">
+    <p class="ingame-note">Partie en cours : elle continue pendant que vous êtes ici. Boutique, forge et inventaire sont synchronisés avec la partie ; l'équipement se change en jeu (touche I).</p>
+
+    <div class="tab active" id="tab-play">
+      <h2>Choisissez votre classe</h2>
+      <div id="class-cards" class="cards"></div>
+      <div class="play-actions">
+        <div class="panel">
+          <h3>Nouveau groupe</h3>
+          <p>Seul ou à plusieurs : créez un salon et partagez le code d'invitation (valable 10 minutes).</p>
+          <button id="btn-create" class="primary">Créer un groupe</button>
+        </div>
+        <div class="panel">
+          <h3>Rejoindre un groupe</h3>
+          <form id="join-form" class="row">
+            <input name="code" placeholder="CODE" maxlength="6" minlength="6" required autocomplete="off" class="code-input">
+            <button type="submit" class="primary">Rejoindre</button>
+          </form>
+        </div>
+      </div>
+      <h3>Dernières parties</h3>
+      <table class="table" id="history"><thead><tr><th>Date</th><th>Classe</th><th>Issue</th><th>Salles</th><th>Score</th></tr></thead><tbody></tbody></table>
+    </div>
+
+    <div class="tab" id="tab-character">
+      <div class="row wrap">
+        <div class="panel grow">
+          <div class="row"><h3>Équipement</h3><select id="char-class"></select></div>
+          <div id="char-stats"></div>
+          <div id="char-equipment" class="equip"></div>
+          <h3 style="margin-top:16px">Apparence</h3>
+          <div id="char-skins" class="skins"></div>
+        </div>
+        <div class="panel grow2">
+          <h3>Inventaire <small id="inv-count"></small></h3>
+          <div id="inventory" class="inventory"></div>
+          <div id="item-detail" class="item-detail"></div>
+        </div>
+      </div>
+      <div class="panel" style="margin-top:14px">
+        <div class="row" style="justify-content:space-between"><h3>Sorts <small id="skill-points" class="gold"></small></h3><button id="btn-reset-skills" class="link">Réinitialiser les points</button></div>
+        <p class="hint">1 point par niveau. Un sort de base monte au plus jusqu'au rang (niveau ÷ 2, arrondi supérieur) ; l'ultime se débloque aux niveaux 6, 11 et 16. Chaque rang augmente la puissance et réduit la recharge. En partie : bouton + ou touche « Améliorer » + touche du sort.</p>
+        <div id="char-skills" class="skill-tree"></div>
+      </div>
+    </div>
+
+    <div class="tab" id="tab-merchant">
+      <p>Le marchand vend les équipements communs et rares de toutes les classes, ainsi que les consommables. Il rachète vos objets à <b id="sell-ratio"></b> de leur valeur. Les objets épiques, légendaires et mythiques ne s'obtiennent qu'en butin ou à la forge.</p>
+      <div class="row wrap">
+        <div class="panel grow2"><h3>À vendre</h3><div id="merchant-stock" class="stock"></div></div>
+        <div class="panel grow"><h3>Vos objets</h3><div id="merchant-inventory" class="stock"></div></div>
+      </div>
+    </div>
+
+    <div class="tab" id="tab-forge">
+      <p>Fusionnez <b>3 objets identiques en classe, type et rareté</b> pour forger l'objet de la rareté supérieure. La fusion coûte de l'or et des matériaux trouvés dans les salles (plus nombreux derrière les portails de haut rang).</p>
+      <div class="row wrap">
+        <div class="panel grow2">
+          <h3>Enclume</h3>
+          <div id="forge-preview" class="forge-preview"></div>
+          <h3>Lots prêts à fusionner</h3>
+          <div id="forge-suggest" class="forge-suggest"></div>
+          <h3>Inventaire <small class="hint">(cliquez pour choisir)</small></h3>
+          <div id="forge-inventory" class="inventory"></div>
+        </div>
+        <div class="panel grow">
+          <h3>Recettes</h3>
+          <div id="forge-recipes" class="recipes"></div>
+          <h3>Matériaux</h3>
+          <div id="forge-materials" class="materials"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab" id="tab-leaderboard">
+      <div class="row wrap">
+        <div class="panel grow"><h3>Classement général</h3><div id="lb-global"></div></div>
+        <div class="panel grow"><h3>Classement de la semaine</h3><div id="lb-weekly"></div></div>
+      </div>
+    </div>
+
+    <div class="tab" id="tab-options">
+      <div class="panel">
+        <h3>Touches</h3>
+        <p class="hint">Cliquez sur une case puis appuyez sur la touche ou le bouton de souris voulu. Retour arrière efface, Échap annule. Deux raccourcis par action.</p>
+        <div id="keybinds-editor"></div>
+      </div>
+      <div class="panel" style="margin-top:14px">
+        <h3>Partie</h3>
+        <label class="check"><input type="checkbox" id="opt-game-chat"> Afficher le chat pendant la partie (désactivé par défaut)</label>
+      </div>
+    </div>
+
+    <div class="tab" id="tab-account">
+      <div class="panel narrow">
+        <h3>Supprimer mon compte</h3>
+        <p>Votre profil, votre progression, vos objets et vos messages seront définitivement effacés.</p>
+        <form id="delete-form">
+          <label>Mot de passe <input name="password" type="password" required></label>
+          <label>Tapez <b>SUPPRIMER</b> pour confirmer <input name="confirm" required></label>
+          <button type="submit" class="danger">Supprimer définitivement</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="tab" id="tab-admin">
+      <div class="row wrap">
+        <div class="panel grow">
+          <h3>Joueurs</h3>
+          <form id="admin-search" class="row"><input name="q" placeholder="Début du pseudo" required><button type="submit">Rechercher</button></form>
+          <div id="admin-results"></div>
+        </div>
+        <div class="panel grow">
+          <h3>Paramètres d'équilibrage</h3>
+          <p class="hint">Stockés en base et rechargés par chaque instance (au plus tard sous 60 s). Les parties en cours gardent leurs paramètres de lancement.</p>
+          <form id="admin-balance"></form>
+          <button id="btn-rebuild" class="link">Reconstruire les classements depuis la base</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= Salon ================= -->
+  <section id="screen-lobby" class="screen">
+    <div class="lobby">
+      <div class="panel grow">
+        <h2>Salon d'attente</h2>
+        <p>Code d'invitation : <span id="lobby-code" class="code"></span> <button id="btn-copy" class="link">copier</button></p>
+        <ul id="lobby-members" class="members"></ul>
+        <h3>Difficulté du donjon</h3>
+        <p class="hint">Elle change la probabilité des rangs de portail (E facile → S extrême). À chaque salle, 2 ou 3 portails s'ouvrent : le groupe choisit en se plaçant devant. La 5e salle est toujours celle du Gardien, d'autant plus fort et généreux que son portail est haut.</p>
+        <div id="lobby-difficulty" class="difficulties"></div>
+        <div class="row">
+          <label>Ma classe <select id="lobby-class"></select></label>
+          <button id="btn-ready">Je suis prêt</button>
+          <button id="btn-launch" class="primary" hidden>Lancer la partie</button>
+          <button id="btn-leave" class="link">Quitter le groupe</button>
+        </div>
+        <p id="lobby-error" class="error"></p>
+      </div>
+      <div class="panel chat-panel">
+        <h3>Chat du groupe</h3>
+        <div id="lobby-chat" class="chat-log"></div>
+        <form id="lobby-chat-form" class="row"><input name="text" maxlength="200" placeholder="Message (200 caractères max)" autocomplete="off"><button>Envoyer</button></form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= Jeu ================= -->
+  <section id="screen-game" class="screen">
+    <div id="game-wrap">
+      <canvas id="game-canvas"></canvas>
+      <div id="hud-top">
+        <span id="hud-room"></span>
+        <div id="hud-boss" hidden><span>Gardien des Braises</span><div class="bar"><div></div></div></div>
+        <span id="hud-ping"></span>
+      </div>
+      <div id="hud-party"></div>
+      <div id="hud-bottom">
+        <div class="hp"><div class="bar big"><div id="hud-hp"></div><div id="hud-shield"></div></div><span id="hud-hp-text"></span></div>
+        <div id="hud-skills" class="skills"></div>
+      </div>
+      <div id="game-chat" hidden>
+        <div id="game-chat-log" class="chat-log"></div>
+        <input id="game-chat-input" maxlength="200" placeholder="Entrée pour discuter" autocomplete="off">
+      </div>
+      <div id="game-banner"></div>
+      <div id="game-inventory" class="overlay" hidden></div>
+      <div id="game-menu" class="overlay menu" hidden></div>
+      <div id="game-score" class="overlay score" hidden></div>
+      <div id="game-help"></div>
+    </div>
+  </section>
+
+  <!-- ================= Résultats ================= -->
+  <section id="screen-results" class="screen">
+    <div class="panel results">
+      <h2 id="results-title"></h2>
+      <p id="results-sub"></p>
+      <table class="table" id="results-table"><thead><tr><th>Joueur</th><th>Classe</th><th>Ennemis</th><th>Score</th><th>XP</th><th>Or</th><th>Niveau</th><th>Butin</th></tr></thead><tbody></tbody></table>
+      <div class="row"><button id="btn-results-back" class="primary">Retour au salon</button><button id="btn-results-hub">Quitter le groupe</button></div>
+    </div>
+  </section>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
